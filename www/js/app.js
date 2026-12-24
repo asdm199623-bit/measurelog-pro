@@ -1,5 +1,6 @@
 /**
- * MeasureLog Pro — 主應用程式控制器
+ * MeasureLog Pro v2.1 — 主應用程式控制器
+ * 新增：頂部快速切換批次、多批次勾選匯出、5 頁籤獨立分頁、裝置偏好設定視窗（含音效/震動實測）與使用說明指南
  */
 
 import {
@@ -27,6 +28,7 @@ import {
 import { STAGE_SUGGESTIONS, createBatchFromPreset } from './presets.js';
 import {
   formatDateTime,
+  formatFileTimestamp,
   formatSeq,
   formatNum,
   evaluateValue,
@@ -38,10 +40,10 @@ import {
 } from './qc.js';
 
 import {
-  generatePlainText,
-  generateCsvContent,
-  generateXlsxBlob,
-  generateArchiveZipBundle,
+  generateMultiBatchArchiveZipBundle,
+  generateMultiBatchXlsxBlob,
+  generateMultiBatchCsvContent,
+  generateMultiBatchPlainText,
   triggerDownloadBlob,
   shareFileOrDownload
 } from './exporter.js';
@@ -53,6 +55,11 @@ import {
   isSpeechSupported,
   startVoiceInput,
   stopVoiceInput,
+  isHapticSupported,
+  unlockAudio,
+  bindAutoAudioUnlock,
+  playSound,
+  triggerHaptic,
   playFeedback,
   isWakeLockSupported,
   setWakeLock
@@ -66,12 +73,14 @@ const state = {
   activeBatch: null,
   records: [],
   photos: [], // 當前批次所有照片
+  batchCounts: new Map(), // batchId -> { records: number, photos: number }
+  selectedExportBatchIds: new Set(),
   activeTab: 'measure',
   searchQuery: '',
   recordFilter: 'all', // 'all' | 'pass' | 'fail' | 'photo'
   selectedChartFieldId: null,
-  pendingPhotos: [], // 準備附掛到下一筆的暫存 { id, blob, url }
-  editModalPhotos: [], // 編輯視窗中暫存的照片狀態
+  pendingPhotos: [],
+  editModalPhotos: [],
   editRemovedPhotoIds: [],
   tempSettingsFields: [],
   deferredInstallPrompt: null,
@@ -140,6 +149,7 @@ function applyTheme(themePref) {
   const resolved = themePref === 'dark' || (themePref === 'system' && prefersDark) ? 'dark' : 'light';
   document.documentElement.dataset.theme = resolved;
   $('themeToggleBtn')?.classList.toggle('is-active', resolved === 'dark');
+  if ($('prefThemeSelect')) $('prefThemeSelect').value = themePref || 'system';
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) metaTheme.setAttribute('content', resolved === 'dark' ? '#0b1120' : '#1d4ed8');
 }
@@ -154,6 +164,15 @@ function updateOnlineIndicator() {
 }
 
 // ==================== 資料載入與同步 ====================
+async function refreshBatchCounts() {
+  const map = new Map();
+  for (const b of state.batches) {
+    const [recs, phs] = await Promise.all([getRecordsByBatch(b.id), getPhotosByBatch(b.id)]);
+    map.set(b.id, { records: recs.length, photos: phs.length });
+  }
+  state.batchCounts = map;
+}
+
 async function reloadAllState() {
   state.settings = await loadSettings();
   state.batches = await getAllBatches();
@@ -165,17 +184,34 @@ async function reloadAllState() {
     if (active) await saveSetting('activeBatchId', active.id);
   }
   state.activeBatch = active;
-  await reloadActiveBatchData();
+
+  // 清除已不存在的匯出勾選，若尚未勾選則預設勾選目前批次
+  const validIds = new Set(state.batches.map((b) => b.id));
+  for (const id of Array.from(state.selectedExportBatchIds)) {
+    if (!validIds.has(id)) state.selectedExportBatchIds.delete(id);
+  }
+  if (state.selectedExportBatchIds.size === 0 && active) {
+    state.selectedExportBatchIds.add(active.id);
+  }
+
+  await refreshBatchCounts();
+  await reloadActiveBatchData(false);
 }
 
-async function reloadActiveBatchData() {
+async function reloadActiveBatchData(alsoRefreshCounts = true) {
   if (!state.activeBatch) return;
   state.records = await getRecordsByBatch(state.activeBatch.id);
   state.photos = await getPhotosByBatch(state.activeBatch.id);
+  if (alsoRefreshCounts) {
+    state.batchCounts.set(state.activeBatch.id, {
+      records: state.records.length,
+      photos: state.photos.length
+    });
+  }
   renderAll();
 }
 
-// ==================== 頁籤切換 ====================
+// ==================== 頁籤切換（5 頁籤） ====================
 function switchTab(tabName) {
   state.activeTab = tabName;
   document.querySelectorAll('[data-tab-panel]').forEach((p) => {
@@ -185,21 +221,23 @@ function switchTab(tabName) {
     b.classList.toggle('is-active', b.dataset.tabBtn === tabName);
   });
   if (tabName === 'records') renderStatsAndChart();
-  if (tabName === 'batches') renderBatchesAndPresets();
-  if (tabName === 'export') renderExportPreview();
+  if (tabName === 'batches') renderBatchesList();
+  if (tabName === 'presets') renderPresetsList();
+  if (tabName === 'export') renderExportSection();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 // ==================== 全畫面渲染 ====================
 function renderAll() {
   revokeRenderUrls();
-  renderHeaderAndBanner();
+  renderHeaderAndSwitcher();
   renderMeasureForm();
   renderRecentPreview();
   renderRecordsList();
   renderStatsAndChart();
-  renderBatchesAndPresets();
-  renderExportPreview();
+  renderBatchesList();
+  renderPresetsList();
+  renderExportSection();
 }
 
 function getStatusBadgeInfo(status) {
@@ -208,7 +246,7 @@ function getStatusBadgeInfo(status) {
   return { text: '進行中', cls: 'is-active' };
 }
 
-function renderHeaderAndBanner() {
+function renderHeaderAndSwitcher() {
   const b = state.activeBatch;
   const count = state.records.length;
   $('headerCountText').textContent = `${count} 筆`;
@@ -222,17 +260,26 @@ function renderHeaderAndBanner() {
     navBadge.classList.add('hidden');
   }
 
+  // 頂部快速批次切換下拉選單
+  const sel = $('headerBatchSelect');
+  const optionsHtml = state.batches.map((item) => {
+    const c = state.batchCounts.get(item.id)?.records ?? 0;
+    const label = `${item.meta?.project || '未命名'} / ${item.meta?.batchNo || '-'}（${c}筆）`;
+    return `<option value="${item.id}" ${item.id === b?.id ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+  }).join('');
+  sel.innerHTML = optionsHtml + `<option value="__NEW_BATCH__">＋ 新建批次...</option>`;
+
   if (!b) return;
-  $('bannerProject').textContent = b.meta?.project || '未命名專案';
   const st = getStatusBadgeInfo(b.status);
-  const chip = $('bannerStatusChip');
+  const chip = $('headerBatchStatusChip');
   chip.textContent = st.text;
   chip.className = `status-chip ${st.cls}`;
 
-  const parts = [`批號：${b.meta?.batchNo || '-'}`];
+  const parts = [];
   if (b.meta?.stage) parts.push(`階段：${b.meta.stage}`);
+  if (b.presetName) parts.push(`範本：${b.presetName}`);
   if (b.meta?.operator) parts.push(`人員：${b.meta.operator}`);
-  $('bannerMetaLine').textContent = parts.join(' ｜ ');
+  $('measureBatchMetaLine').textContent = parts.join(' ｜ ') || '點上方「資訊」可設定專案與階段';
 }
 
 // ==================== 頁籤 1：量測輸入表單 ====================
@@ -240,7 +287,6 @@ function renderMeasureForm(preserveValuesMap = null) {
   const container = $('dynamicFieldsContainer');
   const fields = state.activeBatch?.fields || [];
 
-  // 若未指定，先保留目前畫面上已輸入的值（避免改設定時遺失）
   const prevValues = preserveValuesMap || {};
   if (!preserveValuesMap) {
     container.querySelectorAll('.measure-input').forEach((inp) => {
@@ -380,6 +426,9 @@ async function handleAddPendingPhotos(fileList) {
 
 async function handleSubmitMeasure(e) {
   e.preventDefault();
+  // 關鍵修正：在使用者送出點擊的同步階段立刻解鎖 AudioContext（確保 iOS Safari / Android Chrome 不會攔截音效）
+  unlockAudio();
+
   if (!state.activeBatch) return;
 
   const fields = state.activeBatch.fields;
@@ -410,7 +459,13 @@ async function handleSubmitMeasure(e) {
     photoIds: []
   };
 
-  // 儲存附加照片至 IndexedDB
+  // 先判定公差並「同步」觸發音效與震動（不等待 IndexedDB I/O，避免手機手勢權限過期）
+  const ev = evaluateRecord(newRecord, fields);
+  playFeedback(ev.overall === 'fail' ? 'fail' : 'ok', {
+    sound: state.settings.soundEnabled !== false,
+    haptic: state.settings.hapticEnabled !== false
+  });
+
   for (const p of state.pendingPhotos) {
     await savePhoto({
       id: p.id,
@@ -434,14 +489,6 @@ async function handleSubmitMeasure(e) {
   }
   await saveBatch(state.activeBatch);
 
-  // 評估公差決定音效與震動
-  const ev = evaluateRecord(newRecord, fields);
-  playFeedback(ev.overall === 'fail' ? 'fail' : 'ok', {
-    sound: state.settings.soundEnabled !== false,
-    haptic: state.settings.hapticEnabled !== false
-  });
-
-  // 準備下一筆欄位值（處理 sticky 鎖定與 autoInc 自動遞增）
   const nextInputMap = {};
   fields.forEach((f) => {
     const curVal = values[f.id] || '';
@@ -457,16 +504,19 @@ async function handleSubmitMeasure(e) {
   state.batches = await getAllBatches();
   state.records = await getRecordsByBatch(state.activeBatch.id);
   state.photos = await getPhotosByBatch(state.activeBatch.id);
+  state.batchCounts.set(state.activeBatch.id, {
+    records: state.records.length,
+    photos: state.photos.length
+  });
 
   revokeRenderUrls();
-  renderHeaderAndBanner();
+  renderHeaderAndSwitcher();
   renderMeasureForm(nextInputMap);
   renderRecentPreview();
   renderRecordsList();
   renderStatsAndChart();
-  renderExportPreview();
+  renderExportSection();
 
-  // 聚焦第一個「非鎖定、未預填」的輸入欄，方便連續量測
   const newInputs = Array.from($('dynamicFieldsContainer').querySelectorAll('.measure-input'));
   const focusTarget = newInputs.find((inp) => inp.value === '') || newInputs[0];
   focusTarget?.focus();
@@ -648,7 +698,6 @@ function renderStatsAndChart() {
     `;
   }).join('');
 
-  // 趨勢折線圖
   const chartCard = $('trendChartCard');
   chartCard.classList.remove('hidden');
   const sel = $('trendFieldSelect');
@@ -665,26 +714,21 @@ function renderStatsAndChart() {
   renderTrendChartSvg($('trendChartContainer'), activeStat);
 }
 
-// ==================== 頁籤 3：批次與範本 ====================
-async function renderBatchesAndPresets() {
+// ==================== 頁籤 3：量測批次管理 ====================
+function renderBatchesList() {
   const batchesEl = $('batchesList');
-  const countMap = new Map();
-  for (const b of state.batches) {
-    const recs = b.id === state.activeBatch?.id ? state.records : await getRecordsByBatch(b.id);
-    countMap.set(b.id, recs.length);
-  }
-
   batchesEl.innerHTML = state.batches.map((b) => {
     const isCur = b.id === state.activeBatch?.id;
     const st = getStatusBadgeInfo(b.status);
-    const cnt = countMap.get(b.id) || 0;
+    const cnt = state.batchCounts.get(b.id)?.records ?? 0;
+    const phCnt = state.batchCounts.get(b.id)?.photos ?? 0;
     return `
       <div class="item-card${isCur ? ' is-current' : ''}">
         <div class="item-card-row">
           <div style="min-width:0;">
             <div style="font-weight:700;font-size:14px;" class="truncate">${escapeHtml(b.meta?.project || '未命名專案')} / ${escapeHtml(b.meta?.batchNo || '-')}</div>
             <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">
-              ${escapeHtml(b.meta?.stage || '-')} ｜ 共 ${cnt} 筆 ｜ ${escapeHtml(b.presetName || '自訂')}
+              ${escapeHtml(b.meta?.stage || '-')} ｜ ${cnt} 筆${phCnt > 0 ? `・${phCnt} 圖` : ''} ｜ ${escapeHtml(b.presetName || '自訂')}
             </div>
           </div>
           <span class="status-chip ${st.cls}">${st.text}</span>
@@ -697,7 +741,10 @@ async function renderBatchesAndPresets() {
       </div>
     `;
   }).join('');
+}
 
+// ==================== 頁籤 4：量測範本預設集 ====================
+function renderPresetsList() {
   const presetsEl = $('presetsList');
   presetsEl.innerHTML = state.presets.map((pr) => `
     <div class="item-card">
@@ -714,24 +761,107 @@ async function renderBatchesAndPresets() {
       </div>
     </div>
   `).join('');
-
-  $('prefSoundToggle').checked = state.settings.soundEnabled !== false;
-  $('prefHapticToggle').checked = state.settings.hapticEnabled !== false;
 }
 
-// ==================== 頁籤 4：匯出與歸檔預覽 ====================
-function renderExportPreview() {
-  const b = state.activeBatch;
-  if (!b) return;
+// ==================== 頁籤 5：多批次勾選與歸檔預覽 ====================
+function renderExportSection() {
+  const listEl = $('exportBatchList');
+  if (!listEl) return;
+
+  listEl.innerHTML = state.batches.map((b) => {
+    const checked = state.selectedExportBatchIds.has(b.id);
+    const counts = state.batchCounts.get(b.id) || { records: 0, photos: 0 };
+    const st = getStatusBadgeInfo(b.status);
+    const isCur = b.id === state.activeBatch?.id;
+    return `
+      <label class="export-batch-row${checked ? ' is-checked' : ''}">
+        <input type="checkbox" data-export-batch-cb="${b.id}" ${checked ? 'checked' : ''}>
+        <div class="export-batch-info">
+          <div class="export-batch-title truncate">
+            ${escapeHtml(b.meta?.project || '未命名專案')} / ${escapeHtml(b.meta?.batchNo || '-')}
+            ${isCur ? '<span class="mini-tag" style="margin-left:4px;">目前</span>' : ''}
+          </div>
+          <div class="export-batch-sub truncate">
+            ${escapeHtml(b.meta?.stage || '-')} ｜ ${counts.records} 筆紀錄${counts.photos > 0 ? `・${counts.photos} 張照片` : ''}
+          </div>
+        </div>
+        <span class="status-chip ${st.cls}" style="flex-shrink:0;">${st.text}</span>
+      </label>
+    `;
+  }).join('');
+
+  const selectedBatches = state.batches.filter((b) => state.selectedExportBatchIds.has(b.id));
+  const nonEmptySelected = selectedBatches.filter((b) => (state.batchCounts.get(b.id)?.records ?? 0) > 0);
+  const totalRecs = nonEmptySelected.reduce((s, b) => s + (state.batchCounts.get(b.id)?.records ?? 0), 0);
+  const totalPhotos = nonEmptySelected.reduce((s, b) => s + (state.batchCounts.get(b.id)?.photos ?? 0), 0);
+
+  $('exportSelectionSummary').textContent = selectedBatches.length === 0
+    ? '尚未勾選任何批次'
+    : `已勾選 ${selectedBatches.length} 批（其中 ${nonEmptySelected.length} 批有資料，共 ${totalRecs} 筆、${totalPhotos} 張照片）`;
+
   const now = new Date();
-  const baseName = buildArchiveBaseName(b, now);
   const yyyy = now.getFullYear();
   const ym = `${yyyy}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const proj = sanitizeFilename(b.meta?.project, '未分類專案');
-  const lotStage = sanitizeFilename(`${b.meta?.batchNo || 'BATCH'}_${b.meta?.stage || '量測'}`);
 
-  $('archiveFilenamePreview').textContent = `${baseName}.zip（共 ${state.records.length} 筆紀錄、${state.photos.length} 張照片）`;
-  $('archiveFolderPreview').textContent = `歸檔庫\\${yyyy}\\${ym}\\${proj}\\${lotStage}\\`;
+  if (nonEmptySelected.length === 0) {
+    $('archiveFilenamePreview').textContent = '請至少勾選 1 個含有紀錄的批次';
+    $('archiveFolderPreview').textContent = '-';
+  } else if (nonEmptySelected.length === 1) {
+    const b = nonEmptySelected[0];
+    const baseName = buildArchiveBaseName(b, now);
+    const proj = sanitizeFilename(b.meta?.project, '未分類專案');
+    const lotStage = sanitizeFilename(`${b.meta?.batchNo || 'BATCH'}_${b.meta?.stage || '量測'}`);
+    $('archiveFilenamePreview').textContent = `${baseName}.zip（${totalRecs} 筆紀錄、${totalPhotos} 張照片）`;
+    $('archiveFolderPreview').textContent = `歸檔庫\\${yyyy}\\${ym}\\${proj}\\${lotStage}\\`;
+  } else {
+    const ts = formatFileTimestamp(now);
+    $('archiveFilenamePreview').textContent = `${ts}_多批次歸檔_共${nonEmptySelected.length}批.zip（合計 ${totalRecs} 筆、${totalPhotos} 張照片）`;
+    const previewLines = nonEmptySelected.slice(0, 4).map((b) => {
+      const proj = sanitizeFilename(b.meta?.project, '未分類專案');
+      const lotStage = sanitizeFilename(`${b.meta?.batchNo || 'BATCH'}_${b.meta?.stage || '量測'}`);
+      return `• 歸檔庫\\${yyyy}\\${ym}\\${proj}\\${lotStage}\\`;
+    });
+    if (nonEmptySelected.length > 4) {
+      previewLines.push(`…及其他 ${nonEmptySelected.length - 4} 個批次資料夾`);
+    }
+    $('archiveFolderPreview').textContent = previewLines.join('\n');
+  }
+}
+
+async function collectSelectedExportBundles() {
+  const selected = state.batches.filter((b) => state.selectedExportBatchIds.has(b.id));
+  const bundles = [];
+  for (const b of selected) {
+    const [recs, phs] = b.id === state.activeBatch?.id
+      ? [state.records, state.photos]
+      : await Promise.all([getRecordsByBatch(b.id), getPhotosByBatch(b.id)]);
+    if (recs.length > 0) {
+      bundles.push({ batch: b, records: recs, photos: phs });
+    }
+  }
+  return bundles;
+}
+
+// ==================== 裝置偏好 Modal ====================
+function openDeviceSettingsModal() {
+  $('prefSoundToggle').checked = state.settings.soundEnabled !== false;
+  $('prefHapticToggle').checked = state.settings.hapticEnabled !== false;
+  $('prefThemeSelect').value = state.settings.theme || 'system';
+  $('prefWakeLockToggle').checked = $('wakeLockBtn').classList.contains('is-active');
+  $('hapticSupportNote').textContent = isHapticSupported()
+    ? '✓ 此裝置瀏覽器支援震動回饋（可點下方按鈕測試）'
+    : 'ℹ 目前裝置瀏覽器不支援網頁震動 API（例如 iOS Safari），建議開啟上方音效提示';
+  openModal('deviceSettingsModal');
+}
+
+// ==================== 使用說明 Modal ====================
+function switchHelpTab(tabName) {
+  document.querySelectorAll('[data-help-tab]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.helpTab === tabName);
+  });
+  document.querySelectorAll('[data-help-panel]').forEach((panel) => {
+    panel.classList.toggle('hidden', panel.dataset.helpPanel !== tabName);
+  });
 }
 
 // ==================== 編輯單筆紀錄 Modal ====================
@@ -755,7 +885,6 @@ async function openEditRecordModal(recordId) {
     container.appendChild(div);
   });
 
-  // 載入此筆現有照片
   const existingPhotos = await getPhotosByRecord(rec.id);
   state.editModalPhotos = existingPhotos.map((p) => ({
     id: p.id,
@@ -903,7 +1032,7 @@ async function promptSaveFieldsAsPreset(fieldsToSave) {
   };
   await saveCustomPreset(preset);
   state.presets = await getAllPresets();
-  renderBatchesAndPresets();
+  renderPresetsList();
   showToast(`已儲存範本「${preset.name}」`);
 }
 
@@ -971,6 +1100,7 @@ async function handleSubmitBatchMeta(e) {
     const newBatch = createBatchFromPreset(preset, meta);
     await saveBatch(newBatch);
     await saveSetting('activeBatchId', newBatch.id);
+    state.selectedExportBatchIds.add(newBatch.id);
     closeModal('batchModal');
     await reloadAllState();
     switchTab('measure');
@@ -992,6 +1122,7 @@ async function handleSubmitBatchMeta(e) {
 function openScannerForInput(fieldId) {
   const input = $(`input_${fieldId}`);
   if (!input) return;
+  unlockAudio();
   state.scannerTargetInput = input;
   $('scannerManualInput').value = '';
   openModal('scannerModal');
@@ -1027,70 +1158,84 @@ function closeScannerModal() {
   closeModal('scannerModal');
 }
 
-// ==================== 匯出與歸檔操作 ====================
-async function markExportedIfActive() {
-  if (state.activeBatch && state.activeBatch.status === 'active') {
-    state.activeBatch.status = 'exported';
-    state.activeBatch.exportedAt = new Date().toISOString();
-    await saveBatch(state.activeBatch);
+// ==================== 多批次匯出與歸檔操作 ====================
+async function markExportedBatches(bundles) {
+  const nowIso = new Date().toISOString();
+  let changed = false;
+  for (const { batch } of bundles) {
+    if (batch.status === 'active') {
+      batch.status = 'exported';
+      batch.exportedAt = nowIso;
+      await saveBatch(batch);
+      changed = true;
+    }
+  }
+  if (changed) {
     state.batches = await getAllBatches();
-    renderHeaderAndBanner();
-    renderBatchesAndPresets();
+    state.activeBatch = state.batches.find((b) => b.id === state.activeBatch?.id) || state.batches[0];
+    renderHeaderAndSwitcher();
+    renderBatchesList();
+    renderExportSection();
   }
 }
 
 async function handleExportZip(useNativeShare) {
-  if (!state.activeBatch || state.records.length === 0) {
-    showToast('本批次尚無資料可匯出');
+  const bundles = await collectSelectedExportBundles();
+  if (bundles.length === 0) {
+    showToast('請至少勾選 1 個有紀錄的批次');
     return;
   }
-  showToast('正在打包歸檔包 (.zip)...');
+  showToast(bundles.length > 1 ? `正在打包 ${bundles.length} 個批次 (.zip)...` : '正在打包歸檔包 (.zip)...');
   try {
-    const { blob, filename, photoCount } = await generateArchiveZipBundle(state.activeBatch, state.records, state.photos);
+    const resPkg = await generateMultiBatchArchiveZipBundle(bundles);
     if (useNativeShare) {
-      const res = await shareFileOrDownload(
-        blob,
-        filename,
-        `量測歸檔包 - ${state.activeBatch.meta?.project || ''}`,
-        `共 ${state.records.length} 筆紀錄、${photoCount} 張照片，請存至雲端「00_量測待歸檔」資料夾`
+      const shareRes = await shareFileOrDownload(
+        resPkg.blob,
+        resPkg.filename,
+        bundles.length > 1 ? `多批次量測歸檔包（共 ${bundles.length} 批）` : `量測歸檔包 - ${bundles[0].batch.meta?.project || ''}`,
+        `共 ${resPkg.batchCount} 批、${resPkg.totalRecords} 筆紀錄、${resPkg.photoCount} 張照片，請存至雲端「00_量測待歸檔」資料夾`
       );
-      if (res.method === 'cancelled') return;
-      await markExportedIfActive();
-      showToast(res.method === 'share' ? `已分享 ${filename}` : `已下載 ${filename}`);
+      if (shareRes.method === 'cancelled') return;
+      await markExportedBatches(bundles);
+      showToast(shareRes.method === 'share' ? `已分享 ${resPkg.filename}` : `已下載 ${resPkg.filename}`);
     } else {
-      triggerDownloadBlob(blob, filename);
-      await markExportedIfActive();
-      showToast(`已下載歸檔包 ${filename}`);
+      triggerDownloadBlob(resPkg.blob, resPkg.filename);
+      await markExportedBatches(bundles);
+      showToast(`已下載歸檔包 ${resPkg.filename}`);
     }
   } catch (err) {
     console.error(err);
-    showToast('打包失敗，請重試');
+    showToast(`打包失敗：${err.message || '請重試'}`);
   }
 }
 
 async function handleExportSingle(type) {
-  if (!state.activeBatch || state.records.length === 0) {
-    showToast('本批次尚無資料可匯出');
+  const bundles = await collectSelectedExportBundles();
+  if (bundles.length === 0) {
+    showToast('請至少勾選 1 個有紀錄的批次');
     return;
   }
-  const baseName = buildArchiveBaseName(state.activeBatch);
+  const baseName = bundles.length === 1
+    ? buildArchiveBaseName(bundles[0].batch)
+    : `${formatFileTimestamp()}_多批次合併_共${bundles.length}批`;
+
   if (type === 'xlsx') {
-    const blob = generateXlsxBlob(state.activeBatch, state.records, state.photos);
+    const blob = generateMultiBatchXlsxBlob(bundles);
     triggerDownloadBlob(blob, `${baseName}.xlsx`);
-    await markExportedIfActive();
+    await markExportedBatches(bundles);
     showToast(`已匯出 ${baseName}.xlsx`);
   } else if (type === 'csv') {
-    const csv = generateCsvContent(state.activeBatch, state.records, state.photos);
+    const csv = generateMultiBatchCsvContent(bundles);
     triggerDownloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${baseName}.csv`);
-    await markExportedIfActive();
+    await markExportedBatches(bundles);
     showToast(`已匯出 ${baseName}.csv`);
   } else if (type === 'txt') {
-    const txt = generatePlainText(state.activeBatch, state.records, state.photos);
+    const txt = generateMultiBatchPlainText(bundles);
     triggerDownloadBlob(new Blob([txt], { type: 'text/plain;charset=utf-8' }), `${baseName}.txt`);
-    await markExportedIfActive();
+    await markExportedBatches(bundles);
     showToast(`已匯出 ${baseName}.txt`);
   } else if (type === 'copy') {
-    const txt = generatePlainText(state.activeBatch, state.records, state.photos);
+    const txt = generateMultiBatchPlainText(bundles);
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(txt);
@@ -1104,7 +1249,7 @@ async function handleExportSingle(type) {
         document.execCommand('copy');
         document.body.removeChild(ta);
       }
-      showToast('已複製純文字報表到剪貼簿');
+      showToast(`已複製 ${bundles.length} 個批次的純文字報表`);
     } catch (_) {
       showToast('剪貼簿存取受限，請改用下載 TXT');
     }
@@ -1140,33 +1285,54 @@ async function triggerInstallGuide() {
     state.deferredInstallPrompt = null;
     return;
   }
-  openConfirm(
-    '如何安裝到手機（iPhone & Android）',
-    '• iPhone（Safari 開啟網址）：\n  點下方「分享」按鈕 →「加入主畫面」→ 右上角「新增」。\n\n• Android（Chrome 開啟網址）：\n  點右上角「⋮」→「安裝應用程式」（或直接下載 GitHub Releases 產出的 .apk 安裝檔）。\n\n安裝後支援 100% 離線使用，不需網路也能量測與匯出！',
-    '我知道了',
-    null,
-    'btn-primary'
-  );
+  switchHelpTab('install');
+  openModal('helpModal');
 }
 
 // ==================== 事件綁定 ====================
 function bindEvents() {
-  // 連線狀態監聽
   window.addEventListener('online', updateOnlineIndicator);
   window.addEventListener('offline', updateOnlineIndicator);
 
-  // 頁籤導覽
+  // 底部 5 頁籤切換
   document.querySelectorAll('[data-tab-btn]').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tabBtn));
   });
   $('goToRecordsBtn').addEventListener('click', () => switchTab('records'));
 
+  // 頂部快速切換批次下拉選單
+  $('headerBatchSelect').addEventListener('change', async (e) => {
+    const val = e.target.value;
+    if (val === '__NEW_BATCH__') {
+      renderHeaderAndSwitcher(); // 還原選項直到新建完成
+      openBatchModal('new');
+      return;
+    }
+    await saveSetting('activeBatchId', val);
+    state.selectedExportBatchIds.clear();
+    state.selectedExportBatchIds.add(val);
+    await reloadAllState();
+    showToast(`已切換批次：${state.activeBatch?.meta?.project || ''} / ${state.activeBatch?.meta?.batchNo || ''}`);
+  });
+
   // 頂部工具按鈕
   $('headerInstallBtn').addEventListener('click', triggerInstallGuide);
   $('installAppBtn').addEventListener('click', triggerInstallGuide);
+  $('openHelpBtn').addEventListener('click', () => {
+    switchHelpTab('usage');
+    openModal('helpModal');
+  });
+  $('openDeviceSettingsBtn').addEventListener('click', openDeviceSettingsModal);
   $('openFieldSettingsBtn').addEventListener('click', openFieldSettingsModal);
   $('editCurrentBatchBtn').addEventListener('click', () => openBatchModal('edit'));
 
+  // 使用說明 Modal 內部分頁切換
+  $('helpModalTabs').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-help-tab]');
+    if (btn) switchHelpTab(btn.dataset.helpTab);
+  });
+
+  // 深淺主題與 Wake Lock
   $('themeToggleBtn').addEventListener('click', async () => {
     const cur = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     state.settings.theme = cur;
@@ -1175,23 +1341,89 @@ function bindEvents() {
     showToast(cur === 'dark' ? '已切換為深色模式' : '已切換為淺色模式');
   });
 
-  $('wakeLockBtn').addEventListener('click', async () => {
+  const toggleWakeLock = async (desired) => {
     if (!isWakeLockSupported()) {
       showToast('此瀏覽器不支援螢幕常亮 API');
+      $('prefWakeLockToggle').checked = false;
       return;
     }
-    const next = !$('wakeLockBtn').classList.contains('is-active');
-    const ok = await setWakeLock(next);
+    const ok = await setWakeLock(desired);
     $('wakeLockBtn').classList.toggle('is-active', ok);
+    $('prefWakeLockToggle').checked = ok;
     state.settings.wakeLockEnabled = ok;
     await saveSetting('wakeLockEnabled', ok);
     showToast(ok ? '已開啟螢幕防休眠（量測不熄屏）' : '已關閉螢幕防休眠');
+  };
+
+  $('wakeLockBtn').addEventListener('click', () => {
+    toggleWakeLock(!$('wakeLockBtn').classList.contains('is-active'));
+  });
+  $('prefWakeLockToggle').addEventListener('change', (e) => {
+    toggleWakeLock(e.target.checked);
   });
 
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState === 'visible' && state.settings.wakeLockEnabled) {
       const ok = await setWakeLock(true);
       $('wakeLockBtn').classList.toggle('is-active', ok);
+    }
+  });
+
+  // 裝置與操作偏好 Modal 內控制項（含實測音效與震動）
+  $('prefSoundToggle').addEventListener('change', async (e) => {
+    state.settings.soundEnabled = e.target.checked;
+    await saveSetting('soundEnabled', e.target.checked);
+    if (e.target.checked) playSound('ok');
+  });
+  $('prefHapticToggle').addEventListener('change', async (e) => {
+    state.settings.hapticEnabled = e.target.checked;
+    await saveSetting('hapticEnabled', e.target.checked);
+    if (e.target.checked) triggerHaptic('ok');
+  });
+  $('prefThemeSelect').addEventListener('change', async (e) => {
+    state.settings.theme = e.target.value;
+    await saveSetting('theme', e.target.value);
+    applyTheme(e.target.value);
+  });
+
+  $('testPassSoundBtn').addEventListener('click', () => {
+    const ok = playSound('ok');
+    showToast(ok ? '已播放 PASS 提示音（請確認手機未靜音）' : '此瀏覽器不支援 Web Audio');
+  });
+  $('testFailSoundBtn').addEventListener('click', () => {
+    const ok = playSound('fail');
+    showToast(ok ? '已播放 NG 雙警示音' : '此瀏覽器不支援 Web Audio');
+  });
+  $('testHapticBtn').addEventListener('click', () => {
+    if (!isHapticSupported()) {
+      showToast('此裝置不支援網頁震動（iOS Safari 系統限制，建議開啟音效）');
+      return;
+    }
+    const ok = triggerHaptic('fail');
+    showToast(ok ? '已觸發震動回饋' : '震動未觸發（請確認手機未開啟勿擾或關閉觸覺回饋）');
+  });
+
+  // 資料庫備份與還原
+  $('backupDbBtn').addEventListener('click', async () => {
+    showToast('正在產生完整備份檔...');
+    const json = await exportFullBackupJson();
+    const ts = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    triggerDownloadBlob(new Blob([json], { type: 'application/json;charset=utf-8' }), `MeasureLogPro_Backup_${ts}.json`);
+    showToast('已下載完整資料庫備份');
+  });
+  $('restoreDbBtn').addEventListener('click', () => $('restoreDbInput').click());
+  $('restoreDbInput').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const res = await importFullBackupJson(text);
+      await reloadAllState();
+      closeModal('deviceSettingsModal');
+      showToast(`已還原 ${res.batches} 個批次、${res.records} 筆紀錄、${res.photos} 張照片`);
+    } catch (err) {
+      showToast(`還原失敗：${err.message}`);
     }
   });
 
@@ -1258,7 +1490,7 @@ function bindEvents() {
     }
   });
 
-  // 紀錄清單與最近預覽委派點擊（編輯 / 刪除 / 照片燈箱）
+  // 紀錄清單與最近預覽點擊委派
   const onRecordAreaClick = (e) => {
     const lb = e.target.closest('[data-lightbox-url]');
     if (lb) {
@@ -1394,7 +1626,7 @@ function bindEvents() {
     if (valid.length > 0) promptSaveFieldsAsPreset(valid);
   });
 
-  // 批次與範本操作
+  // 批次頁與範本頁操作
   $('createNewBatchBtn').addEventListener('click', () => openBatchModal('new'));
   $('saveCurrentAsPresetBtn').addEventListener('click', () => {
     if (state.activeBatch?.fields?.length) promptSaveFieldsAsPreset(state.activeBatch.fields);
@@ -1412,6 +1644,8 @@ function bindEvents() {
     const batchId = btn.dataset.batchId;
     if (action === 'switch') {
       await saveSetting('activeBatchId', batchId);
+      state.selectedExportBatchIds.clear();
+      state.selectedExportBatchIds.add(batchId);
       await reloadAllState();
       switchTab('measure');
       showToast(`已切換至批次 ${state.activeBatch?.meta?.batchNo || ''}`);
@@ -1461,44 +1695,50 @@ function bindEvents() {
       openConfirm('刪除自訂範本', `確定要刪除自訂範本「${preset.name}」嗎？`, '刪除', async () => {
         await deleteCustomPreset(preset.id);
         state.presets = await getAllPresets();
-        renderBatchesAndPresets();
+        renderPresetsList();
         showToast('已刪除自訂範本');
       });
     }
   });
 
-  // 偏好設定與資料庫備份還原
-  $('prefSoundToggle').addEventListener('change', async (e) => {
-    state.settings.soundEnabled = e.target.checked;
-    await saveSetting('soundEnabled', e.target.checked);
+  // 多批次匯出勾選操作
+  $('exportBatchList').addEventListener('change', (e) => {
+    const cb = e.target.closest('[data-export-batch-cb]');
+    if (!cb) return;
+    const bid = cb.dataset.exportBatchCb;
+    if (cb.checked) state.selectedExportBatchIds.add(bid);
+    else state.selectedExportBatchIds.delete(bid);
+    renderExportSection();
   });
-  $('prefHapticToggle').addEventListener('change', async (e) => {
-    state.settings.hapticEnabled = e.target.checked;
-    await saveSetting('hapticEnabled', e.target.checked);
+  $('selectCurrentBatchExportBtn').addEventListener('click', () => {
+    state.selectedExportBatchIds.clear();
+    if (state.activeBatch) state.selectedExportBatchIds.add(state.activeBatch.id);
+    renderExportSection();
   });
-  $('backupDbBtn').addEventListener('click', async () => {
-    showToast('正在產生完整備份檔...');
-    const json = await exportFullBackupJson();
-    const ts = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    triggerDownloadBlob(new Blob([json], { type: 'application/json;charset=utf-8' }), `MeasureLogPro_Backup_${ts}.json`);
-    showToast('已下載完整資料庫備份');
+  $('selectUnarchivedExportBtn').addEventListener('click', () => {
+    state.selectedExportBatchIds.clear();
+    state.batches.forEach((b) => {
+      if (b.status !== 'archived' && (state.batchCounts.get(b.id)?.records ?? 0) > 0) {
+        state.selectedExportBatchIds.add(b.id);
+      }
+    });
+    renderExportSection();
   });
-  $('restoreDbBtn').addEventListener('click', () => $('restoreDbInput').click());
-  $('restoreDbInput').addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const res = await importFullBackupJson(text);
-      await reloadAllState();
-      showToast(`已還原 ${res.batches} 個批次、${res.records} 筆紀錄、${res.photos} 張照片`);
-    } catch (err) {
-      showToast(`還原失敗：${err.message}`);
-    }
+  $('selectAllExportBtn').addEventListener('click', () => {
+    state.selectedExportBatchIds.clear();
+    state.batches.forEach((b) => {
+      if ((state.batchCounts.get(b.id)?.records ?? 0) > 0) {
+        state.selectedExportBatchIds.add(b.id);
+      }
+    });
+    renderExportSection();
+  });
+  $('clearExportSelectionBtn').addEventListener('click', () => {
+    state.selectedExportBatchIds.clear();
+    renderExportSection();
   });
 
-  // 歸檔與匯出按鈕
+  // 匯出與歸檔按鈕
   $('shareZipArchiveBtn').addEventListener('click', () => handleExportZip(true));
   $('downloadZipArchiveBtn').addEventListener('click', () => handleExportZip(false));
   $('exportXlsxBtn').addEventListener('click', () => handleExportSingle('xlsx'));
@@ -1507,14 +1747,24 @@ function bindEvents() {
   $('copyAllBtn').addEventListener('click', () => handleExportSingle('copy'));
 
   $('markArchivedAndNewBtn').addEventListener('click', async () => {
-    if (!state.activeBatch) return;
-    state.activeBatch.status = 'archived';
-    state.activeBatch.archivedAt = new Date().toISOString();
-    await saveBatch(state.activeBatch);
+    const targets = state.batches.filter((b) => state.selectedExportBatchIds.has(b.id));
+    if (targets.length === 0) {
+      showToast('請先勾選要標記為「已歸檔」的批次');
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    for (const b of targets) {
+      b.status = 'archived';
+      b.archivedAt = nowIso;
+      await saveBatch(b);
+    }
     state.batches = await getAllBatches();
-    renderHeaderAndBanner();
-    renderBatchesAndPresets();
-    openBatchModal('new', state.activeBatch.presetId);
+    state.activeBatch = state.batches.find((b) => b.id === state.activeBatch?.id) || state.batches[0];
+    renderHeaderAndSwitcher();
+    renderBatchesList();
+    renderExportSection();
+    showToast(`已將 ${targets.length} 個批次標記為「已歸檔」`);
+    openBatchModal('new', state.activeBatch?.presetId);
   });
 
   // 掃碼器 Modal
@@ -1541,16 +1791,17 @@ function bindEvents() {
     state.confirmCallback = null;
     closeModal('confirmModal');
   });
-  $('confirmOkBtn').addEventListener('click', async () => {
+  $('confirmOkBtn').addEventListener('click', () => {
     const cb = state.confirmCallback;
     state.confirmCallback = null;
     closeModal('confirmModal');
-    if (typeof cb === 'function') await cb();
+    if (typeof cb === 'function') cb();
   });
 }
 
 // ==================== 啟動流程 ====================
 async function init() {
+  bindAutoAudioUnlock();
   const { migratedCount } = await initializeDatabase();
   await reloadAllState();
   applyTheme(state.settings.theme || 'system');

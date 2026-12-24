@@ -908,7 +908,7 @@ code {
   gap: 6px;
 }
 
-/* ==================== Bottom Navigation ==================== */
+/* ==================== Bottom Navigation (5 Tabs) ==================== */
 .bottom-nav {
   position: fixed;
   left: 0;
@@ -926,7 +926,124 @@ code {
   margin: 0 auto;
   height: var(--nav-h);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
+}
+
+/* ==================== Top Header Quick Batch Switcher ==================== */
+.header-batch-bar {
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-alt) 92%, transparent);
+}
+.header-batch-inner {
+  max-width: var(--max-w);
+  margin: 0 auto;
+  padding: 6px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.header-batch-select {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  outline: none;
+  text-overflow: ellipsis;
+}
+.header-batch-select:focus { border-color: var(--primary); }
+
+/* ==================== Multi-Batch Export Checklist ==================== */
+.export-batch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 290px;
+  overflow-y: auto;
+}
+.export-batch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.export-batch-row.is-checked {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.export-batch-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.export-batch-info { flex: 1; min-width: 0; }
+.export-batch-title { font-size: 13px; font-weight: 700; color: var(--text); }
+.export-batch-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+
+/* ==================== Help Modal Tabs & Guide Cards ==================== */
+.segmented-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  background: var(--surface-alt);
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+.segmented-tab {
+  height: 34px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  transition: background 0.15s, color 0.15s;
+}
+.segmented-tab.is-active {
+  background: var(--primary);
+  color: #fff;
+  box-shadow: var(--shadow-sm);
+}
+.help-section-box {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.help-section-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+.help-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  line-height: 1.5;
+}
+.test-btn-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 6px;
 }
 .nav-tab {
   display: flex;

@@ -4,9 +4,6 @@
 
 // ==================== 照片壓縮 ====================
 
-/**
- * 將手機拍攝或選取的照片縮放並壓縮成 JPEG Blob（預設長邊 <= 1600px，品質 0.82）
- */
 export async function compressImageFile(file, maxDim = 1600, quality = 0.82) {
   const bitmapOrImg = await loadImageElement(file);
   const srcW = bitmapOrImg.naturalWidth || bitmapOrImg.width;
@@ -59,9 +56,6 @@ export function isSpeechSupported() {
   return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
 }
 
-/**
- * 將中文口語數字/小數點正規化（用於數字欄位語音輸入）
- */
 export function normalizeSpokenNumber(transcript) {
   let s = String(transcript || '').trim();
   const digitMap = {
@@ -126,66 +120,125 @@ export function stopVoiceInput() {
 // ==================== 震動與音效回饋 ====================
 
 let audioCtx = null;
+let audioUnlocked = false;
 
-function getAudioContext() {
-  if (!audioCtx) {
+export function isHapticSupported() {
+  return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+}
+
+export function isAudioSupported() {
+  return typeof window !== 'undefined' && Boolean(window.AudioContext || window.webkitAudioContext);
+}
+
+/**
+ * 必須在使用者點擊/觸控事件的「同步」呼叫中執行，以解鎖 iOS Safari 與 Android Chrome 的 Web Audio 播放權限
+ */
+export function unlockAudio() {
+  try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (Ctx) audioCtx = new Ctx();
+    if (!Ctx) return null;
+    if (!audioCtx) {
+      audioCtx = new Ctx();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    if (!audioUnlocked && audioCtx) {
+      // 播放極短靜音 buffer 確保 iOS Safari 完全解鎖音訊管線
+      const buf = audioCtx.createBuffer(1, 1, 22050);
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(audioCtx.destination);
+      src.start(0);
+      audioUnlocked = true;
+    }
+    return audioCtx;
+  } catch (_) {
+    return null;
   }
-  if (audioCtx && audioCtx.state === 'suspended') {
-    audioCtx.resume().catch(() => {});
+}
+
+/**
+ * 綁定一次性全域首次觸控解鎖（確保手機上任意首次點擊後音效即就緒）
+ */
+export function bindAutoAudioUnlock() {
+  const handler = () => {
+    unlockAudio();
+  };
+  window.addEventListener('pointerdown', handler, { passive: true, once: true });
+  window.addEventListener('touchstart', handler, { passive: true, once: true });
+  window.addEventListener('keydown', handler, { passive: true, once: true });
+}
+
+export function triggerHaptic(type = 'ok') {
+  if (!isHapticSupported()) return false;
+  try {
+    if (type === 'fail') return navigator.vibrate([120, 70, 160]);
+    if (type === 'scan') return navigator.vibrate(45);
+    return navigator.vibrate(35);
+  } catch (_) {
+    return false;
   }
-  return audioCtx;
+}
+
+export function playSound(type = 'ok') {
+  try {
+    const ctx = unlockAudio();
+    if (!ctx) return false;
+
+    const scheduleTones = () => {
+      const now = ctx.currentTime + 0.01;
+      const beep = (freq, startOffset, duration, wave = 'triangle', gainVal = 0.28) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = wave;
+        osc.frequency.setValueAtTime(freq, now + startOffset);
+        gain.gain.setValueAtTime(0.0001, now + startOffset);
+        gain.gain.linearRampToValueAtTime(gainVal, now + startOffset + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + startOffset);
+        osc.stop(now + startOffset + duration + 0.03);
+      };
+
+      if (type === 'fail') {
+        // 明顯的 NG 雙降調警示音
+        beep(440, 0, 0.16, 'sawtooth', 0.26);
+        beep(310, 0.19, 0.26, 'sawtooth', 0.28);
+      } else if (type === 'scan') {
+        beep(1320, 0, 0.10, 'triangle', 0.26);
+      } else {
+        // 清脆 PASS 雙升調確認音
+        beep(880, 0, 0.09, 'triangle', 0.24);
+        beep(1174, 0.08, 0.12, 'triangle', 0.24);
+      }
+    };
+
+    if (ctx.state === 'suspended') {
+      ctx.resume().then(scheduleTones).catch(() => {});
+    } else {
+      scheduleTones();
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 export function playFeedback(type, { sound = true, haptic = true } = {}) {
-  if (haptic && navigator.vibrate) {
-    if (type === 'fail') navigator.vibrate([90, 60, 120]);
-    else if (type === 'scan') navigator.vibrate(35);
-    else navigator.vibrate(20);
-  }
-
-  if (!sound) return;
-  try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-
-    const beep = (freq, startOffset, duration, wave = 'sine', gainVal = 0.12) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = wave;
-      osc.frequency.setValueAtTime(freq, now + startOffset);
-      gain.gain.setValueAtTime(0.0001, now + startOffset);
-      gain.gain.exponentialRampToValueAtTime(gainVal, now + startOffset + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + startOffset);
-      osc.stop(now + startOffset + duration + 0.02);
-    };
-
-    if (type === 'fail') {
-      beep(340, 0, 0.14, 'sawtooth', 0.14);
-      beep(260, 0.17, 0.22, 'sawtooth', 0.14);
-    } else if (type === 'scan') {
-      beep(1180, 0, 0.09, 'sine', 0.11);
-    } else {
-      beep(780, 0, 0.08, 'sine', 0.09);
-      beep(1040, 0.07, 0.09, 'sine', 0.08);
-    }
-  } catch (_) {
-    // 忽略音訊播放受限錯誤
-  }
+  const hapticOk = haptic ? triggerHaptic(type) : false;
+  const soundOk = sound ? playSound(type) : false;
+  return { soundOk, hapticOk };
 }
 
 // ==================== 螢幕常亮 (Screen Wake Lock) ====================
 
-let wakeLockSentinel = null;
-
 export function isWakeLockSupported() {
   return 'wakeLock' in navigator;
 }
+
+let wakeLockSentinel = null;
 
 export async function setWakeLock(enabled) {
   if (!isWakeLockSupported()) return false;

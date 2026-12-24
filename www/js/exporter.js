@@ -5,6 +5,7 @@
 
 import {
   formatDateTime,
+  formatFileTimestamp,
   formatSeq,
   formatNum,
   evaluateRecord,
@@ -402,8 +403,304 @@ export async function generateArchiveZipBundle(batch, records, photos = []) {
     blob,
     filename: `${baseName}.zip`,
     baseName,
-    photoCount: archiveItems.length
+    photoCount: archiveItems.length,
+    totalRecords: records.length,
+    batchCount: 1
   };
+}
+
+/**
+ * 多批次歸檔包 (.zip) 打包：
+ * - 若只選 1 批：維持單批標準格式（向下完全相容）
+ * - 若選 2 批以上：產生 measurelog-multibatch-archive-v1，內含根目錄總清單與各批次子資料夾
+ * @param {Array<{ batch: object, records: Array, photos: Array }>} items
+ */
+export async function generateMultiBatchArchiveZipBundle(items) {
+  const validItems = items.filter((it) => it && it.batch && (it.records?.length || 0) > 0);
+  if (validItems.length === 0) {
+    throw new Error('所選批次皆無量測紀錄');
+  }
+  if (validItems.length === 1) {
+    const { batch, records, photos } = validItems[0];
+    return generateArchiveZipBundle(batch, records, photos || []);
+  }
+
+  const now = new Date();
+  const ts = formatFileTimestamp(now);
+  const rootEntries = [];
+  const batchIndexList = [];
+  let totalRecords = 0;
+  let totalPhotos = 0;
+
+  for (let i = 0; i < validItems.length; i++) {
+    const { batch, records, photos = [] } = validItems[i];
+    const baseName = buildArchiveBaseName(batch, now);
+    const subDir = `${String(i + 1).padStart(2, '0')}_${baseName}`;
+    const manifestObj = buildArchiveManifestObject(batch, records, photos, now);
+    const csvText = generateCsvContent(batch, records, photos);
+    const txtText = generatePlainText(batch, records, photos);
+    const xlsxBlob = generateXlsxBlob(batch, records, photos);
+    const xlsxBuf = await xlsxBlob.arrayBuffer();
+    const { archiveItems } = buildPhotoArchiveMap(batch, records, photos);
+
+    rootEntries.push(
+      { name: `${subDir}/manifest.meta.json`, data: JSON.stringify(manifestObj, null, 2) },
+      { name: `${subDir}/${baseName}.xlsx`, data: new Uint8Array(xlsxBuf) },
+      { name: `${subDir}/${baseName}.csv`, data: csvText },
+      { name: `${subDir}/${baseName}.txt`, data: txtText }
+    );
+
+    for (const pItem of archiveItems) {
+      if (pItem.photo?.blob) {
+        const buf = await pItem.photo.blob.arrayBuffer();
+        rootEntries.push({ name: `${subDir}/${pItem.zipPath}`, data: new Uint8Array(buf) });
+      }
+    }
+
+    totalRecords += records.length;
+    totalPhotos += archiveItems.length;
+    batchIndexList.push({
+      index: i + 1,
+      subDir,
+      manifestPath: `${subDir}/manifest.meta.json`,
+      archiveBaseName: baseName,
+      project: batch.meta?.project || '未分類專案',
+      batchNo: batch.meta?.batchNo || 'BATCH',
+      stage: batch.meta?.stage || '一般量測',
+      totalRecords: records.length,
+      photoCount: archiveItems.length
+    });
+  }
+
+  const rootManifest = {
+    schema: 'measurelog-multibatch-archive-v1',
+    appVersion: '2.1.0',
+    exportedAt: now.toISOString(),
+    exportedLocalTime: formatDateTime(now),
+    batchCount: validItems.length,
+    totalRecords,
+    totalPhotos,
+    batches: batchIndexList
+  };
+
+  rootEntries.unshift({
+    name: 'manifest.meta.json',
+    data: JSON.stringify(rootManifest, null, 2)
+  });
+
+  const filename = `${ts}_多批次歸檔_共${validItems.length}批.zip`;
+  const blob = createZipBlob(rootEntries, 'application/zip');
+  return {
+    blob,
+    filename,
+    baseName: `${ts}_多批次歸檔_共${validItems.length}批`,
+    photoCount: totalPhotos,
+    totalRecords,
+    batchCount: validItems.length
+  };
+}
+
+/**
+ * 多批次合併 Excel (.xlsx) 產生器
+ */
+export function generateMultiBatchXlsxBlob(items) {
+  const validItems = items.filter((it) => it && it.batch && (it.records?.length || 0) > 0);
+  if (validItems.length === 1) {
+    return generateXlsxBlob(validItems[0].batch, validItems[0].records, validItems[0].photos || []);
+  }
+
+  // 收集所有出現過的量測欄位標題（保序去重）
+  const dynamicCols = [];
+  const dynamicSet = new Set();
+  for (const { batch } of validItems) {
+    for (const f of batch.fields) {
+      const colLabel = f.unit ? `${f.label} (${f.unit})` : f.label;
+      if (!dynamicSet.has(colLabel)) {
+        dynamicSet.add(colLabel);
+        dynamicCols.push(colLabel);
+      }
+    }
+  }
+
+  // Sheet 1: 多批次總覽
+  const overviewRows = [
+    ['專案名稱', '批號/工單', '測試階段', '量測人員', '量測儀器', '使用範本', '總筆數', 'PASS', 'FAIL', '良率 %', '照片數']
+      .map((h) => ({ v: h, s: 1 }))
+  ];
+
+  // Sheet 2 & 3: 合併量測明細 & NG異常彙總
+  const detailHeaders = [
+    '專案名稱', '批號/工單', '測試階段', '量測人員', '量測儀器',
+    '編號', '記錄時間', ...dynamicCols, '綜合判定', '超規說明', '附件照片'
+  ].map((h) => ({ v: h, s: 1 }));
+  const detailRows = [detailHeaders];
+  const ngRows = [detailHeaders];
+
+  for (const { batch, records, photos = [] } of validItems) {
+    const chronological = [...records].sort((a, b) => (a.seq || 0) - (b.seq || 0));
+    const summary = computeBatchSummary(chronological, batch.fields);
+    const { byRecord, archiveItems } = buildPhotoArchiveMap(batch, chronological, photos);
+
+    overviewRows.push([
+      { v: batch.meta?.project || '-', s: 0 },
+      { v: batch.meta?.batchNo || '-', s: 0 },
+      { v: batch.meta?.stage || '-', s: 6 },
+      { v: batch.meta?.operator || '-', s: 0 },
+      { v: batch.meta?.instrument || '-', s: 0 },
+      { v: batch.presetName || '自訂', s: 0 },
+      { v: summary.totalRecords, t: 'n', s: 3 },
+      { v: summary.passRecords, t: 'n', s: summary.passRecords > 0 ? 4 : 6 },
+      { v: summary.failRecords, t: 'n', s: summary.failRecords > 0 ? 5 : 6 },
+      summary.overallPassRate !== null
+        ? { v: Number(summary.overallPassRate.toFixed(1)), t: 'n', s: summary.failRecords > 0 ? 5 : 4 }
+        : { v: '-', s: 6 },
+      { v: archiveItems.length, t: 'n', s: 3 }
+    ]);
+
+    const fieldByCol = new Map();
+    batch.fields.forEach((f) => {
+      const colLabel = f.unit ? `${f.label} (${f.unit})` : f.label;
+      fieldByCol.set(colLabel, f);
+    });
+
+    chronological.forEach((rec) => {
+      const ev = evaluateRecord(rec, batch.fields);
+      const failReasons = batch.fields
+        .map((f) => (ev.fieldResults[f.id]?.status === 'fail' ? `${f.label}: ${ev.fieldResults[f.id].reason}` : null))
+        .filter(Boolean)
+        .join('; ');
+      const photoNames = (byRecord.get(rec.id) || []).map((p) => p.archiveFilename).join('; ');
+
+      const row = [
+        { v: batch.meta?.project || '', s: 0 },
+        { v: batch.meta?.batchNo || '', s: 0 },
+        { v: batch.meta?.stage || '', s: 6 },
+        { v: batch.meta?.operator || '', s: 0 },
+        { v: batch.meta?.instrument || '', s: 0 },
+        { v: formatSeq(rec.seq), s: 6 },
+        { v: rec.timestamp, s: 0 }
+      ];
+
+      dynamicCols.forEach((colLabel) => {
+        const f = fieldByCol.get(colLabel);
+        if (!f) {
+          row.push({ v: '', s: 0 });
+          return;
+        }
+        const raw = rec.values?.[f.id] ?? '';
+        if (f.type === 'decimal') {
+          const num = parseOptionalNumber(raw);
+          const st = ev.fieldResults[f.id]?.status;
+          const styleIdx = st === 'fail' ? 5 : st === 'pass' ? 4 : 3;
+          row.push(num !== null ? { v: num, t: 'n', s: styleIdx } : { v: raw, s: 0 });
+        } else {
+          row.push({ v: raw, s: 0 });
+        }
+      });
+
+      row.push(
+        ev.overall === 'pass' ? { v: 'PASS', s: 4 } : ev.overall === 'fail' ? { v: 'FAIL', s: 5 } : { v: '-', s: 6 },
+        { v: failReasons, s: failReasons ? 5 : 0 },
+        { v: photoNames, s: 0 }
+      );
+      detailRows.push(row);
+      if (ev.overall === 'fail') ngRows.push(row);
+    });
+  }
+
+  return buildWorkbookBlob([
+    { name: '多批次總覽', rows: overviewRows, freezeRow: 1 },
+    { name: '合併量測明細', rows: detailRows, freezeRow: 1 },
+    { name: 'NG異常彙總', rows: ngRows, freezeRow: 1 }
+  ]);
+}
+
+/**
+ * 多批次合併 CSV (UTF-8 BOM)
+ */
+export function generateMultiBatchCsvContent(items) {
+  const validItems = items.filter((it) => it && it.batch && (it.records?.length || 0) > 0);
+  if (validItems.length === 1) {
+    return generateCsvContent(validItems[0].batch, validItems[0].records, validItems[0].photos || []);
+  }
+
+  const escapeCsv = (val) => {
+    const str = String(val ?? '');
+    if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+
+  const dynamicCols = [];
+  const dynamicSet = new Set();
+  for (const { batch } of validItems) {
+    for (const f of batch.fields) {
+      const colLabel = f.unit ? `${f.label} (${f.unit})` : f.label;
+      if (!dynamicSet.has(colLabel)) {
+        dynamicSet.add(colLabel);
+        dynamicCols.push(colLabel);
+      }
+    }
+  }
+
+  const headers = [
+    '專案名稱', '批號/工單', '測試階段', '量測人員', '量測儀器',
+    '編號', '記錄時間', ...dynamicCols, '綜合判定', '超規說明', '附件照片'
+  ];
+  const rows = [headers.map(escapeCsv).join(',')];
+
+  for (const { batch, records, photos = [] } of validItems) {
+    const chronological = [...records].sort((a, b) => (a.seq || 0) - (b.seq || 0));
+    const { byRecord } = buildPhotoArchiveMap(batch, chronological, photos);
+    const fieldByCol = new Map();
+    batch.fields.forEach((f) => fieldByCol.set(f.unit ? `${f.label} (${f.unit})` : f.label, f));
+
+    chronological.forEach((rec) => {
+      const ev = evaluateRecord(rec, batch.fields);
+      const overallLabel = ev.overall === 'pass' ? 'PASS' : ev.overall === 'fail' ? 'FAIL' : '';
+      const failReasons = batch.fields
+        .map((f) => (ev.fieldResults[f.id]?.status === 'fail' ? `${f.label}:${ev.fieldResults[f.id].reason}` : null))
+        .filter(Boolean)
+        .join('; ');
+      const photoNames = (byRecord.get(rec.id) || []).map((p) => p.archiveFilename).join('; ');
+
+      const row = [
+        batch.meta?.project || '',
+        batch.meta?.batchNo || '',
+        batch.meta?.stage || '',
+        batch.meta?.operator || '',
+        batch.meta?.instrument || '',
+        formatSeq(rec.seq),
+        rec.timestamp,
+        ...dynamicCols.map((col) => {
+          const f = fieldByCol.get(col);
+          return f ? (rec.values?.[f.id] ?? '') : '';
+        }),
+        overallLabel,
+        failReasons,
+        photoNames
+      ];
+      rows.push(row.map(escapeCsv).join(','));
+    });
+  }
+
+  return '\uFEFF' + rows.join('\r\n');
+}
+
+/**
+ * 多批次合併純文字報表
+ */
+export function generateMultiBatchPlainText(items) {
+  const validItems = items.filter((it) => it && it.batch && (it.records?.length || 0) > 0);
+  if (validItems.length === 1) {
+    return generatePlainText(validItems[0].batch, validItems[0].records, validItems[0].photos || []);
+  }
+  return validItems
+    .map(({ batch, records, photos = [] }, idx) =>
+      `【第 ${idx + 1} / ${validItems.length} 批】\n` + generatePlainText(batch, records, photos)
+    )
+    .join('\n\n========================================\n\n');
 }
 
 /**

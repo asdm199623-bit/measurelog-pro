@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="description" content="專業手機離線量測紀錄 App，支援自訂公差上下限 PASS/FAIL 判定、條碼掃描、語音輸入、拍照存證、品管趨勢圖，以及一鍵輸出標準歸檔包供電腦自動分類歸檔。">
+  <meta name="description" content="專業手機離線量測紀錄 App，支援自訂公差上下限 PASS/FAIL 判定、條碼掃描、語音輸入、拍照存證、品管趨勢圖，以及多批次標準歸檔包輸出供電腦自動分類歸檔。">
   <meta name="theme-color" content="#1d4ed8">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -19,7 +19,7 @@
 </head>
 <body>
 
-  <!-- 頂部導覽列 -->
+  <!-- 頂部固定導覽列（含快速切換批次列） -->
   <header class="app-header">
     <div class="header-inner">
       <div class="brand">
@@ -45,15 +45,28 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
           安裝
         </button>
+        <button type="button" id="openHelpBtn" class="icon-btn" title="使用說明與安裝歸檔教學" aria-label="使用說明">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+        </button>
         <button type="button" id="wakeLockBtn" class="icon-btn" title="螢幕防休眠開關" aria-label="螢幕防休眠">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
         </button>
         <button type="button" id="themeToggleBtn" class="icon-btn" title="切換深色 / 淺色模式" aria-label="切換深色模式">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
         </button>
-        <button type="button" id="openFieldSettingsBtn" class="icon-btn" title="自訂欄位與公差" aria-label="欄位與公差設定">
+        <button type="button" id="openDeviceSettingsBtn" class="icon-btn" title="裝置與操作偏好設定" aria-label="裝置與操作偏好">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
         </button>
+      </div>
+    </div>
+
+    <!-- 頂部快速切換批次列（全頁面常駐） -->
+    <div class="header-batch-bar">
+      <div class="header-batch-inner">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" style="color:var(--primary);flex-shrink:0;" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+        <select id="headerBatchSelect" class="header-batch-select" aria-label="快速切換量測批次"></select>
+        <span id="headerBatchStatusChip" class="status-chip is-active" style="flex-shrink:0;">進行中</span>
+        <button type="button" id="editCurrentBatchBtn" class="btn btn-outline btn-sm" style="height:32px;padding:0 9px;font-size:12px;" title="編輯目前批次資訊">資訊</button>
       </div>
     </div>
   </header>
@@ -62,23 +75,14 @@
 
     <!-- ==================== 頁籤 1：量測輸入 ==================== -->
     <section id="tabMeasure" data-tab-panel="measure" class="tab-panel">
-      <!-- 當前批次識別條 -->
-      <div class="batch-banner">
-        <div class="batch-banner-info">
-          <div class="batch-banner-top">
-            <span id="bannerProject" class="batch-project truncate">專案A</span>
-            <span id="bannerStatusChip" class="status-chip is-active">進行中</span>
-          </div>
-          <div id="bannerMetaLine" class="batch-meta-line truncate">批號：- ｜ 階段：-</div>
-        </div>
-        <button type="button" id="editCurrentBatchBtn" class="btn btn-outline btn-sm">批次資訊</button>
-      </div>
-
       <!-- 快速輸入表單卡片 -->
       <div class="card">
         <div class="card-header">
-          <h2 class="card-title"><span class="card-title-dot"></span>新增量測紀錄</h2>
-          <span id="nextSeqLabel" class="mono" style="font-size:12px;color:var(--text-muted);font-weight:700;">下一筆 #001</span>
+          <div>
+            <h2 class="card-title"><span class="card-title-dot"></span>新增量測紀錄</h2>
+            <p id="measureBatchMetaLine" class="card-sub truncate">階段：- ｜ 範本：-</p>
+          </div>
+          <span id="nextSeqLabel" class="mono" style="font-size:12px;color:var(--text-muted);font-weight:700;flex-shrink:0;">下一筆 #001</span>
         </div>
 
         <form id="measureForm" autocomplete="off">
@@ -164,9 +168,8 @@
       </div>
     </section>
 
-    <!-- ==================== 頁籤 3：批次與範本 ==================== -->
+    <!-- ==================== 頁籤 3：量測批次管理（獨立頁面） ==================== -->
     <section id="tabBatches" data-tab-panel="batches" class="tab-panel hidden">
-      <!-- 批次管理 -->
       <div class="card">
         <div class="card-header">
           <div>
@@ -177,58 +180,50 @@
         </div>
         <div id="batchesList" class="record-list"></div>
       </div>
+    </section>
 
-      <!-- 範本預設集 -->
+    <!-- ==================== 頁籤 4：量測範本預設集（獨立頁面） ==================== -->
+    <section id="tabPresets" data-tab-panel="presets" class="tab-panel hidden">
       <div class="card">
         <div class="card-header">
           <div>
             <h2 class="card-title"><span class="card-title-dot"></span>量測範本預設集</h2>
-            <p class="card-sub">一鍵套用常用欄位與公差，或將目前欄位存為新範本</p>
+            <p class="card-sub">一鍵套用常用欄位與公差，或點右上角自訂目前欄位</p>
           </div>
-          <button type="button" id="saveCurrentAsPresetBtn" class="btn btn-soft btn-sm">存為範本</button>
+          <button type="button" id="openFieldSettingsBtn" class="btn btn-primary btn-sm">自訂欄位與公差</button>
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
+          <button type="button" id="saveCurrentAsPresetBtn" class="btn btn-soft btn-sm">+ 將目前欄位另存為新範本</button>
         </div>
         <div id="presetsList" class="record-list"></div>
       </div>
-
-      <!-- 操作偏好設定 -->
-      <div class="card">
-        <h2 class="card-title" style="margin-bottom:8px;"><span class="card-title-dot"></span>裝置與操作偏好</h2>
-        <div class="pref-row">
-          <div>
-            <div style="font-weight:600;">音效提示（PASS 輕響 / NG 警示音）</div>
-            <div class="pref-desc">輸入超規數值時發出雙音提醒</div>
-          </div>
-          <input type="checkbox" id="prefSoundToggle" checked>
-        </div>
-        <div class="pref-row">
-          <div>
-            <div style="font-weight:600;">震動回饋 (Haptic)</div>
-            <div class="pref-desc">儲存與掃碼成功時震動回饋</div>
-          </div>
-          <input type="checkbox" id="prefHapticToggle" checked>
-        </div>
-        <div class="pref-row">
-          <div>
-            <div style="font-weight:600;">全資料庫備份與還原</div>
-            <div class="pref-desc">換手機前匯出完整 JSON（含照片與範本）</div>
-          </div>
-          <div style="display:flex;gap:6px;">
-            <button type="button" id="backupDbBtn" class="btn btn-outline btn-sm">備份</button>
-            <button type="button" id="restoreDbBtn" class="btn btn-outline btn-sm">還原</button>
-            <input type="file" id="restoreDbInput" accept=".json,application/json" class="hidden">
-          </div>
-        </div>
-      </div>
     </section>
 
-    <!-- ==================== 頁籤 4：歸檔與匯出 ==================== -->
+    <!-- ==================== 頁籤 5：歸檔與匯出（支援多批次選擇） ==================== -->
     <section id="tabExport" data-tab-panel="export" class="tab-panel hidden">
+      <!-- 多批次勾選卡片 -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title"><span class="card-title-dot"></span>選擇要匯出歸檔的批次</h2>
+            <p id="exportSelectionSummary" class="card-sub">已選 1 批</p>
+          </div>
+        </div>
+        <div class="filter-pills" style="margin-bottom:10px;">
+          <button type="button" id="selectCurrentBatchExportBtn" class="filter-pill">僅選目前批次</button>
+          <button type="button" id="selectUnarchivedExportBtn" class="filter-pill">選取未歸檔</button>
+          <button type="button" id="selectAllExportBtn" class="filter-pill">全選有資料批次</button>
+          <button type="button" id="clearExportSelectionBtn" class="filter-pill">清除勾選</button>
+        </div>
+        <div id="exportBatchList" class="export-batch-list"></div>
+      </div>
+
       <!-- 電腦自動歸檔主力區（方案 A） -->
       <div class="card">
         <div class="card-header">
           <div>
             <h2 class="card-title"><span class="card-title-dot"></span>輸出給電腦自動歸檔（方案 A）</h2>
-            <p class="card-sub">打包標準 <code>.zip</code>（含 Excel + CSV + Metadata + 照片），傳至雲端收件匣即可由電腦自動分類歸檔</p>
+            <p class="card-sub">單批或多批皆可一鍵打包 <code>.zip</code>，傳至雲端收件匣後由電腦自動拆解分類與更新總表</p>
           </div>
         </div>
 
@@ -237,7 +232,7 @@
           <span id="archiveFilenamePreview" class="mono">-</span>
           <div style="margin-top:6px;color:var(--text-muted);">
             電腦端預期自動歸檔路徑：<br>
-            <span id="archiveFolderPreview" class="mono">-</span>
+            <span id="archiveFolderPreview" class="mono" style="white-space:pre-line;">-</span>
           </div>
         </div>
 
@@ -251,7 +246,7 @@
             直接下載完整歸檔包 (.zip)
           </button>
           <button type="button" id="markArchivedAndNewBtn" class="btn btn-soft btn-block">
-            標記本批「已歸檔」並開啟下一批次
+            將所選批次標記「已歸檔」並開啟新批次
           </button>
         </div>
       </div>
@@ -259,7 +254,7 @@
       <!-- 單一格式快速匯出 -->
       <div class="card">
         <div class="card-header">
-          <h2 class="card-title"><span class="card-title-dot"></span>單獨匯出報表格式</h2>
+          <h2 class="card-title"><span class="card-title-dot"></span>單獨匯出報表格式（依所選批次合併）</h2>
         </div>
         <div class="export-grid">
           <button type="button" id="exportXlsxBtn" class="export-tile">
@@ -280,51 +275,42 @@
           </button>
         </div>
       </div>
-
-      <!-- 手機安裝與自動歸檔指南 -->
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title"><span class="card-title-dot"></span>安裝至手機 &amp; 電腦歸檔流程</h2>
-        </div>
-        <button type="button" id="installAppBtn" class="btn btn-dark btn-block" style="margin-bottom:12px;">
-          安裝此 App 到手機主畫面（iOS / Android）
-        </button>
-        <ol class="guide-steps">
-          <li><strong>手機端：</strong>完成量測後，點上方「一鍵分享歸檔包 (.zip)」，選擇 <strong>Google 雲端硬碟 / OneDrive</strong> 並存入固定收件匣資料夾（例如 <code>00_量測待歸檔</code>）。</li>
-          <li><strong>電腦端：</strong>安裝 Google Drive 電腦版（或 OneDrive 同步），並啟動專案內的 <code>pc-archiver/啟動自動歸檔.bat</code>（可設開機自動背景執行）。</li>
-          <li><strong>自動歸檔：</strong>電腦偵測到新 <code>.zip</code> 後，自動依「年/月/專案/批號_階段」分類建資料夾、解壓現場照片，並自動彙整寫入 <code>總表_量測歸檔資料庫.xlsx</code>（含防重複檢核）。</li>
-        </ol>
-      </div>
     </section>
   </main>
 
-  <!-- 底部固定四頁籤導覽列 -->
+  <!-- 底部固定五頁籤導覽列 -->
   <nav class="bottom-nav" aria-label="主導覽">
     <div class="bottom-nav-inner">
       <button type="button" class="nav-tab is-active" data-tab-btn="measure">
         <span class="nav-icon-wrap">
-          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/></svg>
         </span>
         <span>量測</span>
       </button>
       <button type="button" class="nav-tab" data-tab-btn="records">
         <span class="nav-icon-wrap">
-          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
           <span id="navRecordBadge" class="nav-badge hidden">0</span>
         </span>
-        <span>統計清單</span>
+        <span>統計</span>
       </button>
       <button type="button" class="nav-tab" data-tab-btn="batches">
         <span class="nav-icon-wrap">
-          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
         </span>
-        <span>批次範本</span>
+        <span>批次</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab-btn="presets">
+        <span class="nav-icon-wrap">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+        </span>
+        <span>範本</span>
       </button>
       <button type="button" class="nav-tab" data-tab-btn="export">
         <span class="nav-icon-wrap">
-          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
         </span>
-        <span>歸檔匯出</span>
+        <span>匯出</span>
       </button>
     </div>
   </nav>
@@ -360,7 +346,7 @@
     </div>
   </div>
 
-  <!-- ==================== Modal 2：欄位與公差設定 ==================== -->
+  <!-- ==================== Modal 2：自訂欄位與公差規格 ==================== -->
   <div id="fieldSettingsModal" class="modal-backdrop hidden">
     <div class="modal-sheet">
       <div class="modal-header">
@@ -434,7 +420,168 @@
     </div>
   </div>
 
-  <!-- ==================== Modal 4：條碼 / QR 掃描器 ==================== -->
+  <!-- ==================== Modal 4：裝置與操作偏好（右上角設定圖示） ==================== -->
+  <div id="deviceSettingsModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">裝置與操作偏好</h3>
+          <div style="font-size:11.5px;color:var(--text-muted);">音效與震動測試、外觀、防休眠與資料庫備份</div>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="deviceSettingsModal" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="pref-row" style="flex-direction:column;align-items:stretch;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <div>
+              <div style="font-weight:700;">音效提示（PASS 輕響 / NG 警示音）</div>
+              <div class="pref-desc">儲存成功或輸入超規時發出音訊提醒（iPhone 請確認側邊未開靜音鍵）</div>
+            </div>
+            <input type="checkbox" id="prefSoundToggle" checked>
+          </div>
+          <div class="test-btn-row">
+            <button type="button" id="testPassSoundBtn" class="btn btn-outline btn-sm">測試 PASS 音</button>
+            <button type="button" id="testFailSoundBtn" class="btn btn-danger-soft btn-sm">測試 NG 警示音</button>
+          </div>
+        </div>
+
+        <div class="pref-row" style="flex-direction:column;align-items:stretch;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <div>
+              <div style="font-weight:700;">震動回饋 (Haptic)</div>
+              <div id="hapticSupportNote" class="pref-desc">Android Chrome / APK 支援震動；iOS Safari 因系統限制僅支援音效</div>
+            </div>
+            <input type="checkbox" id="prefHapticToggle" checked>
+          </div>
+          <div class="test-btn-row">
+            <button type="button" id="testHapticBtn" class="btn btn-outline btn-sm">測試震動回饋</button>
+          </div>
+        </div>
+
+        <div class="pref-row">
+          <div>
+            <div style="font-weight:700;">顯示主題</div>
+            <div class="pref-desc">深色模式適合低光實驗室與省電</div>
+          </div>
+          <select id="prefThemeSelect" class="chart-select">
+            <option value="system">跟隨系統</option>
+            <option value="light">淺色模式</option>
+            <option value="dark">深色模式</option>
+          </select>
+        </div>
+
+        <div class="pref-row">
+          <div>
+            <div style="font-weight:700;">螢幕防休眠 (Wake Lock)</div>
+            <div class="pref-desc">連續量測時保持螢幕常亮不自動鎖定</div>
+          </div>
+          <input type="checkbox" id="prefWakeLockToggle">
+        </div>
+
+        <div class="pref-row">
+          <div>
+            <div style="font-weight:700;">全資料庫備份與還原</div>
+            <div class="pref-desc">換手機前匯出完整 JSON（含全部批次、照片與自訂範本）</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-shrink:0;">
+            <button type="button" id="backupDbBtn" class="btn btn-outline btn-sm">備份</button>
+            <button type="button" id="restoreDbBtn" class="btn btn-outline btn-sm">還原</button>
+            <input type="file" id="restoreDbInput" accept=".json,application/json" class="hidden">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary btn-block" data-close-modal="deviceSettingsModal">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 5：使用說明與安裝歸檔指南（頂部 ? 圖示） ==================== -->
+  <div id="helpModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">使用說明與歸檔教學</h3>
+          <div style="font-size:11.5px;color:var(--text-muted);">MeasureLog Pro v2.1 完整指南</div>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="helpModal" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="segmented-tabs" id="helpModalTabs">
+          <button type="button" class="segmented-tab is-active" data-help-tab="usage">軟體操作說明</button>
+          <button type="button" class="segmented-tab" data-help-tab="install">安裝至手機</button>
+          <button type="button" class="segmented-tab" data-help-tab="archive">電腦歸檔流程</button>
+        </div>
+
+        <!-- 子頁 1：軟體操作說明 -->
+        <div data-help-panel="usage" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="help-section-box">
+            <div class="help-section-title">1. 頂部快速切換批次</div>
+            <ul class="help-list">
+              <li>畫面頂部的下拉選單可隨時切換不同「專案 / 批號」，或直接點最後一項「＋ 新建批次」。</li>
+              <li>點右側「資訊」可修改專案名、批號、測試階段、量測人員與儀器編號，這些資訊會成為電腦自動建資料夾的依據。</li>
+            </ul>
+          </div>
+          <div class="help-section-box">
+            <div class="help-section-title">2. 高速量測與防呆判定（量測頁）</div>
+            <ul class="help-list">
+              <li><strong>即時公差判定：</strong>有設定下限 LSL / 上限 USL 的數值欄位，輸入超規時會立刻亮紅框並顯示 NG 原因，送出時觸發警示音與震動。</li>
+              <li><strong>自動遞增 &amp; 鎖定：</strong>編號欄（如 <code>CELL-001</code>）送出後自動帶出 <code>CELL-002</code>；鎖定欄（如環境溫度）會保留上一筆數值不清空。</li>
+              <li><strong>條碼 / 語音 / 拍照：</strong>可點掃碼鈕掃條碼、點麥克風語音填入、或拍現場照片（匯出時自動依批號與樣品編號命名）。</li>
+            </ul>
+          </div>
+          <div class="help-section-box">
+            <div class="help-section-title">3. 統計趨勢圖與範本客製化</div>
+            <ul class="help-list">
+              <li><strong>統計頁：</strong>自動計算良率、平均、標準差（SD）、極差（Range），並繪製含上下限虛線的趨勢折線圖，點擊圖上紅點/綠點可看該筆數值。</li>
+              <li><strong>範本頁：</strong>可一鍵套用內建或自訂範本；點右上角「自訂欄位與公差」可調整單位、上下限、鎖定、遞增與掃碼開關。</li>
+              <li><strong>匯出頁：</strong>支援<strong>一次多選不同批次</strong>打包成單一 <code>.zip</code> 歸檔包，或合併成多工作表 Excel <code>.xlsx</code> / CSV / TXT。</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- 子頁 2：安裝至手機 -->
+        <div data-help-panel="install" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
+          <button type="button" id="installAppBtn" class="btn btn-primary btn-block">
+            安裝此 App 到手機主畫面（iOS / Android）
+          </button>
+          <div class="help-section-box">
+            <div class="help-section-title">iPhone（Safari 安裝離線 App）</div>
+            <ol class="help-list">
+              <li>用 <strong>Safari</strong> 開啟本 App 的正式 HTTPS 網址。</li>
+              <li>點畫面下方「<strong>分享</strong>」圖示（方形向上箭頭）。</li>
+              <li>往下滑選擇「<strong>加入主畫面</strong>」→ 點右上角「<strong>新增</strong>」，桌面即會出現專屬圖示並支援 100% 離線使用。</li>
+            </ol>
+          </div>
+          <div class="help-section-box">
+            <div class="help-section-title">Android（Chrome 安裝或下載 .apk）</div>
+            <ol class="help-list">
+              <li><strong>PWA 安裝：</strong>用 Chrome 開啟網址 → 點右上角「<strong>⋮</strong>」→「<strong>安裝應用程式</strong>」（或點頂部藍色「安裝」鈕）。</li>
+              <li><strong>獨立 .apk：</strong>亦可至 GitHub 專案的 <strong>Actions → Artifacts</strong> 下載自動編譯的 <code>MeasureLog-Pro.apk</code> 直接安裝。</li>
+            </ol>
+          </div>
+        </div>
+
+        <!-- 子頁 3：電腦歸檔流程（方案 A） -->
+        <div data-help-panel="archive" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="help-section-box">
+            <div class="help-section-title">方案 A：雲端同步資料夾 + 電腦自動分類歸檔</div>
+            <ol class="help-list">
+              <li><strong>手機端匯出：</strong>切換至「<strong>匯出</strong>」頁，勾選 1 個或多個批次 → 點「<strong>一鍵分享歸檔包 (.zip) 到雲端收件匣</strong>」→ 選擇存入 <strong>OneDrive / Google 雲端硬碟</strong> 的固定資料夾（如 <code>00_量測待歸檔</code>）。</li>
+              <li><strong>電腦端設定：</strong>編輯 <code>pc-archiver/config.json</code>，填入本機同步路徑（注意 Windows 路徑反斜線要寫成雙反斜線 <code>\\</code>）。</li>
+              <li><strong>啟動監控：</strong>雙擊 <code>啟動自動歸檔.bat</code> 即可開始監控（未安裝 Python 亦會自動切換至免 Python PowerShell 引擎）；測試正常後可右鍵執行 <code>設定開機自動執行.ps1</code> 讓開機後自動靜默常駐。</li>
+              <li><strong>自動歸檔成果：</strong>電腦偵測到單批或多批 <code>.zip</code> 後，5 秒內自動拆解分類至 <code>歸檔庫\年\年-月\專案\批號_階段\</code>、解壓現場照片，並自動彙整總表與 NG 異常清單（具 SHA-256 防重複機制）。</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary btn-block" data-close-modal="helpModal">關閉說明</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 6：條碼 / QR 掃描器 ==================== -->
   <div id="scannerModal" class="modal-backdrop hidden">
     <div class="modal-sheet">
       <div class="modal-header">
@@ -455,7 +602,7 @@
     </div>
   </div>
 
-  <!-- ==================== Modal 5：照片燈箱 ==================== -->
+  <!-- ==================== Modal 7：照片燈箱 ==================== -->
   <div id="lightboxModal" class="modal-backdrop hidden">
     <div class="modal-sheet">
       <div class="modal-header">
@@ -468,7 +615,7 @@
     </div>
   </div>
 
-  <!-- ==================== Modal 6：確認 / 提示對話框 ==================== -->
+  <!-- ==================== Modal 8：確認 / 提示對話框 ==================== -->
   <div id="confirmModal" class="modal-backdrop hidden">
     <div class="modal-sheet is-sm">
       <div class="modal-header">

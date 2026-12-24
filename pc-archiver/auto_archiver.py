@@ -634,8 +634,64 @@ def archive_single_file(file_path: Path, cfg: dict, db: ArchiveDatabase) -> bool
             names = zf.namelist()
             if "manifest.meta.json" not in names:
                 raise ValueError("ZIP 檔內缺少 manifest.meta.json（非 MeasureLog Pro 標準歸檔包）")
-            manifest = json.loads(zf.read("manifest.meta.json").decode("utf-8"))
-            info, records = parse_manifest_payload(manifest)
+            root_manifest = json.loads(zf.read("manifest.meta.json").decode("utf-8"))
+
+            if root_manifest.get("schema") == "measurelog-multibatch-archive-v1":
+                sub_batches = root_manifest.get("batches", [])
+                if not sub_batches:
+                    raise ValueError("多批次歸檔包內沒有任何批次資料")
+                total_rec_all = 0
+                total_photo_all = 0
+                for idx, sb in enumerate(sub_batches, start=1):
+                    sub_dir = str(sb.get("subDir", "")).strip("/\\")
+                    mpath = sb.get("manifestPath") or f"{sub_dir}/manifest.meta.json"
+                    if mpath not in names:
+                        logging.warning("略過缺少 manifest 的子批次：%s", sub_dir)
+                        continue
+                    sub_manifest = json.loads(zf.read(mpath).decode("utf-8"))
+                    info, records = parse_manifest_payload(sub_manifest)
+                    dest_dir = resolve_target_dir(archive_root, pattern, info)
+                    dest_dir.mkdir(parents=True, exist_ok=True)
+
+                    prefix = sub_dir + "/"
+                    extracted_photos = 0
+                    for member in zf.infolist():
+                        if member.is_dir() or not member.filename.startswith(prefix):
+                            continue
+                        rel_str = member.filename[len(prefix):]
+                        clean_rel = Path(*[p for p in Path(rel_str).parts if p not in ("", ".", "..")])
+                        if not clean_rel.parts:
+                            continue
+                        out_file = dest_dir / clean_rel
+                        out_file.parent.mkdir(parents=True, exist_ok=True)
+                        out_file.write_bytes(zf.read(member.filename))
+                        if clean_rel.parts[0].lower() == "photos":
+                            extracted_photos += 1
+
+                    info["photo_count"] = max(info.get("photo_count", 0), extracted_photos)
+                    # 第一筆子批次綁定外層 file_hash 作為整個 ZIP 的防重複鍵，其餘子批次加上索引後綴
+                    info["file_hash"] = fhash if idx == 1 else f"{fhash}::{idx}"
+                    info["source_filename"] = f"{file_path.name} [{sub_dir}]"
+                    info["archived_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    info["archive_dir"] = str(dest_dir)
+                    db.insert_batch(info, records)
+                    total_rec_all += info["total_records"]
+                    total_photo_all += info["photo_count"]
+                    logging.info("  ↳ 子批次 %d/%d 已歸檔至：%s（%d 筆）", idx, len(sub_batches), dest_dir, info["total_records"])
+
+                excel_out = db.rebuild_master_excel(archive_root / cfg.get("master_excel_name", "總表_量測歸檔資料庫.xlsx"))
+                handle_post_inbox(file_path, cfg, is_error=False)
+                logging.info(
+                    "✓ 多批次歸檔完成：%s（共 %d 批、%d 筆紀錄、%d 張照片；總表已更新：%s）",
+                    file_path.name,
+                    len(sub_batches),
+                    total_rec_all,
+                    total_photo_all,
+                    excel_out.name,
+                )
+                return True
+
+            info, records = parse_manifest_payload(root_manifest)
             dest_dir = resolve_target_dir(archive_root, pattern, info)
             dest_dir.mkdir(parents=True, exist_ok=True)
 

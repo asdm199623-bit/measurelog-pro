@@ -190,6 +190,94 @@ function Move-InboxFile([System.IO.FileInfo]$file, [bool]$isError, [string]$errM
     }
 }
 
+function Archive-SingleManifestFromZip($zip, $manifest, [string]$entryPrefix, [string]$sourceLabel) {
+    $meta = $manifest.batch.meta
+    $exportedAt = if ($manifest.exportedLocalTime) { [string]$manifest.exportedLocalTime } else { [string]$manifest.exportedAt }
+    $destDir = Resolve-TargetDir $meta $exportedAt
+    New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+
+    $photoCount = 0
+    foreach ($entry in $zip.Entries) {
+        if ([string]::IsNullOrEmpty($entry.Name)) { continue }
+        $relName = $entry.FullName
+        if (-not [string]::IsNullOrEmpty($entryPrefix)) {
+            if (-not $relName.StartsWith($entryPrefix)) { continue }
+            $relName = $relName.Substring($entryPrefix.Length)
+        }
+        $safeParts = ($relName -split '[/\\]+') | Where-Object { $_ -and $_ -ne '.' -and $_ -ne '..' }
+        if ($safeParts.Count -eq 0) { continue }
+        $outPath = $destDir
+        foreach ($sp in $safeParts) { $outPath = Join-Path $outPath $sp }
+        $outParent = Split-Path -Parent $outPath
+        New-Item -ItemType Directory -Force -Path $outParent | Out-Null
+        [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $outPath, $true)
+        if ($safeParts.Count -gt 1 -and $safeParts[0].ToLower() -eq "photos") {
+            $photoCount++
+        }
+    }
+
+    $nowStr = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+    $rateStr = if ($null -ne $manifest.summary.overallPassRate) { [string]$manifest.summary.overallPassRate } else { "-" }
+
+    $batchHeaders = @("歸檔時間","專案名稱","批號/工單","測試階段","量測人員","量測儀器","使用範本","總筆數","PASS","FAIL","良率%","照片數","來源檔名","歸檔資料夾路徑")
+    $batchRow = @(
+        $nowStr,
+        [string]$meta.project,
+        [string]$meta.batchNo,
+        [string]$meta.stage,
+        [string]$meta.operator,
+        [string]$meta.instrument,
+        [string]$manifest.batch.presetName,
+        [string]$manifest.summary.totalRecords,
+        [string]$manifest.summary.passRecords,
+        [string]$manifest.summary.failRecords,
+        $rateStr,
+        [string]$photoCount,
+        $sourceLabel,
+        $destDir
+    )
+    Append-CsvRowUtf8Bom $BatchSummaryCsv $batchHeaders $batchRow
+
+    $fieldMap = @{}
+    foreach ($f in $manifest.fields) {
+        $lbl = if ($f.unit) { "$($f.label) ($($f.unit))" } else { [string]$f.label }
+        $fieldMap[[string]$f.id] = $lbl
+    }
+
+    $recHeaders = @("歸檔時間","專案名稱","批號/工單","測試階段","量測人員","量測儀器","編號","記錄時間","綜合判定","量測數值明細","超規說明","附件照片")
+    foreach ($rec in $manifest.records) {
+        $pairs = @()
+        foreach ($prop in $rec.values.PSObject.Properties) {
+            $colName = if ($fieldMap.ContainsKey($prop.Name)) { $fieldMap[$prop.Name] } else { $prop.Name }
+            $pairs += "${colName}=$($prop.Value)"
+        }
+        $ov = ([string]$rec.overall).ToUpper()
+        if ($ov -eq "NONE" -or [string]::IsNullOrWhiteSpace($ov)) { $ov = "-" }
+        $failTxt = if ($rec.failReasons) { ($rec.failReasons -join "; ") } else { "" }
+        $photoTxt = if ($rec.photos) { (($rec.photos | ForEach-Object { Split-Path -Leaf $_ }) -join "; ") } else { "" }
+        $recRow = @(
+            $nowStr,
+            [string]$meta.project,
+            [string]$meta.batchNo,
+            [string]$meta.stage,
+            [string]$meta.operator,
+            [string]$meta.instrument,
+            [string]$rec.seqLabel,
+            [string]$rec.timestamp,
+            $ov,
+            ($pairs -join " | "),
+            $failTxt,
+            $photoTxt
+        )
+        Append-CsvRowUtf8Bom $AllRecordsCsv $recHeaders $recRow
+        if ($ov -eq "FAIL") {
+            Append-CsvRowUtf8Bom $NgRecordsCsv $recHeaders $recRow
+        }
+    }
+
+    Write-Log "歸檔完成：$sourceLabel -> $destDir（$($manifest.summary.totalRecords) 筆紀錄、$photoCount 張照片）" "OK"
+}
+
 function Process-ZipArchive([System.IO.FileInfo]$file, [string]$fileHash) {
     $zip = [System.IO.Compression.ZipFile]::Open($file.FullName, [System.IO.Compression.ZipArchiveMode]::Read, [System.Text.Encoding]::UTF8)
     try {
@@ -201,88 +289,30 @@ function Process-ZipArchive([System.IO.FileInfo]$file, [string]$fileHash) {
         $metaJson = $reader.ReadToEnd()
         $reader.Close()
 
-        $manifest = $metaJson | ConvertFrom-Json
-        $meta = $manifest.batch.meta
-        $exportedAt = if ($manifest.exportedLocalTime) { [string]$manifest.exportedLocalTime } else { [string]$manifest.exportedAt }
-        $destDir = Resolve-TargetDir $meta $exportedAt
-        New-Item -ItemType Directory -Force -Path $destDir | Out-Null
-
-        $photoCount = 0
-        foreach ($entry in $zip.Entries) {
-            if ([string]::IsNullOrEmpty($entry.Name)) { continue }
-            $safeParts = ($entry.FullName -split '[/\\]+') | Where-Object { $_ -and $_ -ne '.' -and $_ -ne '..' }
-            $outPath = $destDir
-            foreach ($sp in $safeParts) { $outPath = Join-Path $outPath $sp }
-            $outParent = Split-Path -Parent $outPath
-            New-Item -ItemType Directory -Force -Path $outParent | Out-Null
-            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $outPath, $true)
-            if ($safeParts.Count -gt 1 -and $safeParts[0].ToLower() -eq "photos") {
-                $photoCount++
+        $rootManifest = $metaJson | ConvertFrom-Json
+        if ($rootManifest.schema -eq "measurelog-multibatch-archive-v1") {
+            $batchItems = @($rootManifest.batches)
+            if ($batchItems.Count -eq 0) {
+                throw "多批次歸檔包內沒有任何批次資料"
             }
-        }
-
-        $nowStr = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
-        $rateStr = if ($null -ne $manifest.summary.overallPassRate) { [string]$manifest.summary.overallPassRate } else { "-" }
-
-        # 1. 寫入批次總表
-        $batchHeaders = @("歸檔時間","專案名稱","批號/工單","測試階段","量測人員","量測儀器","使用範本","總筆數","PASS","FAIL","良率%","照片數","來源檔名","歸檔資料夾路徑")
-        $batchRow = @(
-            $nowStr,
-            [string]$meta.project,
-            [string]$meta.batchNo,
-            [string]$meta.stage,
-            [string]$meta.operator,
-            [string]$meta.instrument,
-            [string]$manifest.batch.presetName,
-            [string]$manifest.summary.totalRecords,
-            [string]$manifest.summary.passRecords,
-            [string]$manifest.summary.failRecords,
-            $rateStr,
-            [string]$photoCount,
-            $file.Name,
-            $destDir
-        )
-        Append-CsvRowUtf8Bom $BatchSummaryCsv $batchHeaders $batchRow
-
-        # 2. 寫入明細總表與 NG 異常追蹤清單
-        $fieldMap = @{}
-        foreach ($f in $manifest.fields) {
-            $lbl = if ($f.unit) { "$($f.label) ($($f.unit))" } else { [string]$f.label }
-            $fieldMap[[string]$f.id] = $lbl
-        }
-
-        $recHeaders = @("歸檔時間","專案名稱","批號/工單","測試階段","量測人員","量測儀器","編號","記錄時間","綜合判定","量測數值明細","超規說明","附件照片")
-        foreach ($rec in $manifest.records) {
-            $pairs = @()
-            foreach ($prop in $rec.values.PSObject.Properties) {
-                $colName = if ($fieldMap.ContainsKey($prop.Name)) { $fieldMap[$prop.Name] } else { $prop.Name }
-                $pairs += "${colName}=$($prop.Value)"
+            Write-Log "偵測到多批次歸檔包：$($file.Name)（共 $($batchItems.Count) 批），開始逐批歸檔..." "INFO"
+            foreach ($sb in $batchItems) {
+                $subDir = ([string]$sb.subDir).Trim('/', '\')
+                $mPath = if ($sb.manifestPath) { [string]$sb.manifestPath } else { "$subDir/manifest.meta.json" }
+                $subEntry = $zip.GetEntry($mPath)
+                if ($null -eq $subEntry) {
+                    Write-Log "略過缺少 manifest 的子批次：$subDir" "WARN"
+                    continue
+                }
+                $sr = New-Object System.IO.StreamReader($subEntry.Open(), [System.Text.Encoding]::UTF8)
+                $subJson = $sr.ReadToEnd()
+                $sr.Close()
+                $subManifest = $subJson | ConvertFrom-Json
+                Archive-SingleManifestFromZip $zip $subManifest "$subDir/" "$($file.Name) [$subDir]"
             }
-            $ov = ([string]$rec.overall).ToUpper()
-            if ($ov -eq "NONE" -or [string]::IsNullOrWhiteSpace($ov)) { $ov = "-" }
-            $failTxt = if ($rec.failReasons) { ($rec.failReasons -join "; ") } else { "" }
-            $photoTxt = if ($rec.photos) { (($rec.photos | ForEach-Object { Split-Path -Leaf $_ }) -join "; ") } else { "" }
-            $recRow = @(
-                $nowStr,
-                [string]$meta.project,
-                [string]$meta.batchNo,
-                [string]$meta.stage,
-                [string]$meta.operator,
-                [string]$meta.instrument,
-                [string]$rec.seqLabel,
-                [string]$rec.timestamp,
-                $ov,
-                ($pairs -join " | "),
-                $failTxt,
-                $photoTxt
-            )
-            Append-CsvRowUtf8Bom $AllRecordsCsv $recHeaders $recRow
-            if ($ov -eq "FAIL") {
-                Append-CsvRowUtf8Bom $NgRecordsCsv $recHeaders $recRow
-            }
+        } else {
+            Archive-SingleManifestFromZip $zip $rootManifest "" $file.Name
         }
-
-        Write-Log "歸檔完成：$($file.Name) -> $destDir（$($manifest.summary.totalRecords) 筆紀錄、$photoCount 張照片）" "OK"
     } finally {
         $zip.Dispose()
     }

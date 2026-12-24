@@ -3,7 +3,7 @@
  * 預快取全部本機資源（無外部 CDN 依賴），斷網亦可完整操作與匯出歸檔包
  */
 
-const CACHE_NAME = 'measurelog-pro-v2.0.0';
+const CACHE_NAME = 'measurelog-pro-v2.1.0';
 
 const PRECACHE_ASSETS = [
   './',
