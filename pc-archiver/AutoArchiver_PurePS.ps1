@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     MeasureLog Pro 免 Python 純 PowerShell 電腦端自動歸檔腳本（備用版，適合無法安裝 Python 的公司電腦）
     功能：監控 config.json 設定的收件匣，自動解壓 .zip 歸檔包、依 年/月/專案/批號_階段 分資料夾並彙整至總表 CSV。

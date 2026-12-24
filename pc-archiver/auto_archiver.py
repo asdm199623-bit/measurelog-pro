@@ -742,7 +742,7 @@ def scan_inbox_once(cfg: dict, db: ArchiveDatabase) -> int:
 
 
 def load_config(config_path: Path) -> dict:
-    cfg = json.loads(config_path.read_text(encoding="utf-8"))
+    cfg = json.loads(config_path.read_text(encoding="utf-8-sig"))
     # 將相對路徑解析為相對於 config.json 所在目錄
     cfg_dir = config_path.resolve().parent
     for key in ("inbox_dir", "archive_root"):

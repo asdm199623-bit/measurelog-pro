@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     將 MeasureLog Pro 電腦端自動歸檔程式註冊為 Windows 開機背景常駐工作（登入自動啟動、無黑窗干擾）。
     若要移除開機自動執行，請加上 -Uninstall 參數執行。
