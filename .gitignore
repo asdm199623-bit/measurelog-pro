@@ -1,0 +1,18 @@
+# Dependencies & build outputs
+node_modules/
+android/
+ios/
+dist/
+*.log
+
+# Python & PC Archiver local runtime data
+__pycache__/
+*.pyc
+pc-archiver/00_量測待歸檔/
+pc-archiver/量測歸檔庫/
+pc-archiver/*.db
+*.xlsx.tmp
+
+# OS files
+.DS_Store
+Thumbs.db

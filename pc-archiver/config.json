@@ -1,0 +1,10 @@
+{
+  "_comment": "請將 inbox_dir 改成你的 Google Drive / OneDrive 同步資料夾路徑，例如 G:\\我的雲端硬碟\\00_量測待歸檔",
+  "inbox_dir": "./00_量測待歸檔",
+  "archive_root": "./量測歸檔庫",
+  "folder_pattern": "{year}/{year_month}/{project}/{batch_no}_{stage}",
+  "master_excel_name": "總表_量測歸檔資料庫.xlsx",
+  "after_archive_action": "move_to_processed",
+  "poll_interval_seconds": 5,
+  "stability_wait_seconds": 2
+}

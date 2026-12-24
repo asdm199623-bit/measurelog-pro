@@ -1,0 +1,82 @@
+name: Deploy PWA & Build Android APK
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-and-apk"
+  cancel-in-progress: false
+
+jobs:
+  deploy-pwa:
+    name: 部署 iOS/Android PWA 至 GitHub Pages
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+      - name: Upload www artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "./www"
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  build-android-apk:
+    name: 自動編譯 Android 安裝檔 (.apk)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Setup Java 17 (Capacitor 6 Gradle compatible)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+      - name: Install Capacitor dependencies
+        run: npm install
+      - name: Add Android platform, permissions & sync web assets
+        run: |
+          npx cap add android
+          python3 - << 'EOF'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          txt = manifest.read_text(encoding="utf-8")
+          extra = (
+              '    <uses-permission android:name="android.permission.CAMERA" />\n'
+              '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
+              '    <uses-permission android:name="android.permission.VIBRATE" />\n'
+          )
+          target = '<uses-permission android:name="android.permission.INTERNET" />'
+          if target in txt and 'android.permission.CAMERA' not in txt:
+              txt = txt.replace(target, target + "\n" + extra, 1)
+              manifest.write_text(txt, encoding="utf-8")
+          EOF
+          npx cap sync android
+      - name: Build Debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+      - name: Rename APK for download
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk MeasureLog-Pro.apk
+      - name: Upload downloadable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MeasureLog-Pro-Android-APK
+          path: MeasureLog-Pro.apk
+          retention-days: 90

@@ -1,0 +1,39 @@
+{
+  "name": "量測紀錄 Pro — 手機離線量測與自動歸檔",
+  "short_name": "量測紀錄 Pro",
+  "description": "支援 100% 離線量測、公差 PASS/FAIL 判定、條碼掃描、拍照存證、品管趨勢圖與一鍵輸出電腦自動歸檔包。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f3f6fb",
+  "theme_color": "#1d4ed8",
+  "lang": "zh-Hant",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

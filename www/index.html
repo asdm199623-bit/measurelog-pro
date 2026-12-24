@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="專業手機離線量測紀錄 App，支援自訂公差上下限 PASS/FAIL 判定、條碼掃描、語音輸入、拍照存證、品管趨勢圖，以及一鍵輸出標準歸檔包供電腦自動分類歸檔。">
+  <meta name="theme-color" content="#1d4ed8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="量測紀錄 Pro">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>量測紀錄 Pro — 手機離線量測與自動歸檔 App</title>
+
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+
+  <!-- 頂部導覽列 -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/>
+            <path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/>
+          </svg>
+        </div>
+        <div class="truncate">
+          <h1 class="brand-title truncate">量測紀錄 Pro</h1>
+          <div class="brand-sub">
+            <span id="offlineDot" class="offline-dot"></span>
+            <span id="offlineStatusText">離線就緒</span>
+            <span>•</span>
+            <span id="headerCountText" class="mono">0 筆</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" id="headerInstallBtn" class="pill-install hidden" title="安裝到手機主畫面">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          安裝
+        </button>
+        <button type="button" id="wakeLockBtn" class="icon-btn" title="螢幕防休眠開關" aria-label="螢幕防休眠">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+        </button>
+        <button type="button" id="themeToggleBtn" class="icon-btn" title="切換深色 / 淺色模式" aria-label="切換深色模式">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+        <button type="button" id="openFieldSettingsBtn" class="icon-btn" title="自訂欄位與公差" aria-label="欄位與公差設定">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main">
+
+    <!-- ==================== 頁籤 1：量測輸入 ==================== -->
+    <section id="tabMeasure" data-tab-panel="measure" class="tab-panel">
+      <!-- 當前批次識別條 -->
+      <div class="batch-banner">
+        <div class="batch-banner-info">
+          <div class="batch-banner-top">
+            <span id="bannerProject" class="batch-project truncate">專案A</span>
+            <span id="bannerStatusChip" class="status-chip is-active">進行中</span>
+          </div>
+          <div id="bannerMetaLine" class="batch-meta-line truncate">批號：- ｜ 階段：-</div>
+        </div>
+        <button type="button" id="editCurrentBatchBtn" class="btn btn-outline btn-sm">批次資訊</button>
+      </div>
+
+      <!-- 快速輸入表單卡片 -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><span class="card-title-dot"></span>新增量測紀錄</h2>
+          <span id="nextSeqLabel" class="mono" style="font-size:12px;color:var(--text-muted);font-weight:700;">下一筆 #001</span>
+        </div>
+
+        <form id="measureForm" autocomplete="off">
+          <div id="dynamicFieldsContainer" class="fields-grid"></div>
+
+          <!-- 拍照存證附件區 -->
+          <div class="photo-attach-bar">
+            <div class="photo-attach-actions">
+              <span style="font-size:12px;font-weight:600;color:var(--text-secondary);">現場拍照存證（選填，匯出自動命名）</span>
+              <div style="display:flex;gap:6px;">
+                <input type="file" id="cameraPhotoInput" accept="image/*" capture="environment" class="hidden">
+                <input type="file" id="galleryPhotoInput" accept="image/*" multiple class="hidden">
+                <button type="button" id="takePhotoBtn" class="btn btn-outline btn-sm">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+                  拍照
+                </button>
+                <button type="button" id="pickPhotoBtn" class="btn btn-outline btn-sm">選圖</button>
+              </div>
+            </div>
+            <div id="pendingPhotoThumbs" class="photo-thumbs hidden"></div>
+          </div>
+
+          <div style="margin-top:14px;">
+            <button type="submit" id="submitRecordBtn" class="btn btn-primary btn-block btn-lg">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              記錄此筆數值
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- 最近 3 筆快速預覽 -->
+      <div>
+        <div class="card-header" style="margin-bottom:8px;padding:0 2px;">
+          <h3 class="card-title" style="font-size:13px;color:var(--text-secondary);">最近記錄</h3>
+          <button type="button" id="goToRecordsBtn" class="text-btn">查看全部與統計 →</button>
+        </div>
+        <div id="recentPreviewList" class="record-list"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 頁籤 2：統計與清單 ==================== -->
+    <section id="tabRecords" data-tab-panel="records" class="tab-panel hidden">
+      <!-- 整體良率 KPI 摘要 -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><span class="card-title-dot"></span>品管統計摘要</h2>
+          <span id="statsBatchTag" class="mono" style="font-size:11.5px;color:var(--text-muted);"></span>
+        </div>
+        <div id="kpiStrip" class="kpi-strip"></div>
+        <div id="statsFieldsList" class="stats-field-list" style="margin-top:12px;"></div>
+      </div>
+
+      <!-- 趨勢折線圖卡片 -->
+      <div id="trendChartCard" class="card hidden">
+        <div class="chart-controls">
+          <h2 class="card-title"><span class="card-title-dot"></span>數值趨勢折線圖</h2>
+          <select id="trendFieldSelect" class="chart-select" aria-label="選擇趨勢圖欄位"></select>
+        </div>
+        <div id="trendChartContainer"></div>
+      </div>
+
+      <!-- 搜尋與篩選列 -->
+      <div class="toolbar-row">
+        <div class="search-box">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="search" id="searchInput" placeholder="搜尋編號、數值、備註...">
+        </div>
+        <button type="button" id="clearBatchRecordsBtn" class="btn btn-danger-soft btn-sm hidden">清空本批</button>
+      </div>
+
+      <div class="filter-pills" id="recordFilterPills">
+        <button type="button" class="filter-pill is-active" data-filter="all">全部</button>
+        <button type="button" class="filter-pill" data-filter="pass">PASS 合格</button>
+        <button type="button" class="filter-pill" data-filter="fail">FAIL 超規</button>
+        <button type="button" class="filter-pill" data-filter="photo">含照片</button>
+      </div>
+
+      <div id="recordsList" class="record-list"></div>
+      <div id="emptyRecordsBox" class="empty-box hidden">
+        <div style="font-weight:700;color:var(--text-secondary);margin-bottom:4px;" id="emptyRecordsTitle">本批次尚無量測紀錄</div>
+        <div id="emptyRecordsDesc">請切換至「量測」分頁新增資料</div>
+      </div>
+    </section>
+
+    <!-- ==================== 頁籤 3：批次與範本 ==================== -->
+    <section id="tabBatches" data-tab-panel="batches" class="tab-panel hidden">
+      <!-- 批次管理 -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title"><span class="card-title-dot"></span>量測批次管理</h2>
+            <p class="card-sub">不同專案/批號分開保存，歸檔狀態一目了然</p>
+          </div>
+          <button type="button" id="createNewBatchBtn" class="btn btn-primary btn-sm">+ 新建批次</button>
+        </div>
+        <div id="batchesList" class="record-list"></div>
+      </div>
+
+      <!-- 範本預設集 -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title"><span class="card-title-dot"></span>量測範本預設集</h2>
+            <p class="card-sub">一鍵套用常用欄位與公差，或將目前欄位存為新範本</p>
+          </div>
+          <button type="button" id="saveCurrentAsPresetBtn" class="btn btn-soft btn-sm">存為範本</button>
+        </div>
+        <div id="presetsList" class="record-list"></div>
+      </div>
+
+      <!-- 操作偏好設定 -->
+      <div class="card">
+        <h2 class="card-title" style="margin-bottom:8px;"><span class="card-title-dot"></span>裝置與操作偏好</h2>
+        <div class="pref-row">
+          <div>
+            <div style="font-weight:600;">音效提示（PASS 輕響 / NG 警示音）</div>
+            <div class="pref-desc">輸入超規數值時發出雙音提醒</div>
+          </div>
+          <input type="checkbox" id="prefSoundToggle" checked>
+        </div>
+        <div class="pref-row">
+          <div>
+            <div style="font-weight:600;">震動回饋 (Haptic)</div>
+            <div class="pref-desc">儲存與掃碼成功時震動回饋</div>
+          </div>
+          <input type="checkbox" id="prefHapticToggle" checked>
+        </div>
+        <div class="pref-row">
+          <div>
+            <div style="font-weight:600;">全資料庫備份與還原</div>
+            <div class="pref-desc">換手機前匯出完整 JSON（含照片與範本）</div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" id="backupDbBtn" class="btn btn-outline btn-sm">備份</button>
+            <button type="button" id="restoreDbBtn" class="btn btn-outline btn-sm">還原</button>
+            <input type="file" id="restoreDbInput" accept=".json,application/json" class="hidden">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 頁籤 4：歸檔與匯出 ==================== -->
+    <section id="tabExport" data-tab-panel="export" class="tab-panel hidden">
+      <!-- 電腦自動歸檔主力區（方案 A） -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title"><span class="card-title-dot"></span>輸出給電腦自動歸檔（方案 A）</h2>
+            <p class="card-sub">打包標準 <code>.zip</code>（含 Excel + CSV + Metadata + 照片），傳至雲端收件匣即可由電腦自動分類歸檔</p>
+          </div>
+        </div>
+
+        <div class="archive-preview-box">
+          <strong>本次標準歸檔檔名預覽：</strong>
+          <span id="archiveFilenamePreview" class="mono">-</span>
+          <div style="margin-top:6px;color:var(--text-muted);">
+            電腦端預期自動歸檔路徑：<br>
+            <span id="archiveFolderPreview" class="mono">-</span>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
+          <button type="button" id="shareZipArchiveBtn" class="btn btn-primary btn-block btn-lg">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/></svg>
+            一鍵分享歸檔包 (.zip) 到雲端收件匣
+          </button>
+          <button type="button" id="downloadZipArchiveBtn" class="btn btn-success btn-block">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+            直接下載完整歸檔包 (.zip)
+          </button>
+          <button type="button" id="markArchivedAndNewBtn" class="btn btn-soft btn-block">
+            標記本批「已歸檔」並開啟下一批次
+          </button>
+        </div>
+      </div>
+
+      <!-- 單一格式快速匯出 -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><span class="card-title-dot"></span>單獨匯出報表格式</h2>
+        </div>
+        <div class="export-grid">
+          <button type="button" id="exportXlsxBtn" class="export-tile">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h8"/><path d="M8 17h8"/></svg>
+            <span>Excel .xlsx</span>
+          </button>
+          <button type="button" id="exportCsvBtn" class="export-tile">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+            <span>CSV 表格</span>
+          </button>
+          <button type="button" id="exportTxtBtn" class="export-tile">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg>
+            <span>純文字 TXT</span>
+          </button>
+          <button type="button" id="copyAllBtn" class="export-tile">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+            <span>一鍵複製</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 手機安裝與自動歸檔指南 -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><span class="card-title-dot"></span>安裝至手機 &amp; 電腦歸檔流程</h2>
+        </div>
+        <button type="button" id="installAppBtn" class="btn btn-dark btn-block" style="margin-bottom:12px;">
+          安裝此 App 到手機主畫面（iOS / Android）
+        </button>
+        <ol class="guide-steps">
+          <li><strong>手機端：</strong>完成量測後，點上方「一鍵分享歸檔包 (.zip)」，選擇 <strong>Google 雲端硬碟 / OneDrive</strong> 並存入固定收件匣資料夾（例如 <code>00_量測待歸檔</code>）。</li>
+          <li><strong>電腦端：</strong>安裝 Google Drive 電腦版（或 OneDrive 同步），並啟動專案內的 <code>pc-archiver/啟動自動歸檔.bat</code>（可設開機自動背景執行）。</li>
+          <li><strong>自動歸檔：</strong>電腦偵測到新 <code>.zip</code> 後，自動依「年/月/專案/批號_階段」分類建資料夾、解壓現場照片，並自動彙整寫入 <code>總表_量測歸檔資料庫.xlsx</code>（含防重複檢核）。</li>
+        </ol>
+      </div>
+    </section>
+  </main>
+
+  <!-- 底部固定四頁籤導覽列 -->
+  <nav class="bottom-nav" aria-label="主導覽">
+    <div class="bottom-nav-inner">
+      <button type="button" class="nav-tab is-active" data-tab-btn="measure">
+        <span class="nav-icon-wrap">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/></svg>
+        </span>
+        <span>量測</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab-btn="records">
+        <span class="nav-icon-wrap">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+          <span id="navRecordBadge" class="nav-badge hidden">0</span>
+        </span>
+        <span>統計清單</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab-btn="batches">
+        <span class="nav-icon-wrap">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+        </span>
+        <span>批次範本</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab-btn="export">
+        <span class="nav-icon-wrap">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+        </span>
+        <span>歸檔匯出</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Toast 通知 -->
+  <div id="toastEl" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- ==================== Modal 1：編輯單筆紀錄 ==================== -->
+  <div id="editRecordModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="editRecordTitle" class="modal-title">修改紀錄</h3>
+        <button type="button" class="icon-btn" data-close-modal="editRecordModal" aria-label="關閉">✕</button>
+      </div>
+      <form id="editRecordForm" class="modal-body">
+        <input type="hidden" id="editRecordId">
+        <div id="editFieldsContainer" class="fields-grid"></div>
+        <div class="photo-attach-bar">
+          <div class="photo-attach-actions">
+            <span style="font-size:12px;font-weight:600;color:var(--text-secondary);">此筆附件照片</span>
+            <div>
+              <input type="file" id="editAddPhotoInput" accept="image/*" multiple class="hidden">
+              <button type="button" id="editAddPhotoBtn" class="btn btn-outline btn-sm">+ 新增照片</button>
+            </div>
+          </div>
+          <div id="editPhotoThumbs" class="photo-thumbs"></div>
+        </div>
+      </form>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" data-close-modal="editRecordModal">取消</button>
+        <button type="submit" form="editRecordForm" class="btn btn-primary" style="flex:1;">儲存修改</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 2：欄位與公差設定 ==================== -->
+  <div id="fieldSettingsModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">自訂欄位與公差規格</h3>
+          <div style="font-size:11.5px;color:var(--text-muted);">設定單位、上下限 (LSL/USL)、鎖定與自動遞增</div>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="fieldSettingsModal" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="settingsFieldsList" style="display:flex;flex-direction:column;gap:10px;"></div>
+        <button type="button" id="addFieldBtn" class="btn btn-soft btn-block">+ 新增一個欄位</button>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="saveFieldsAsPresetModalBtn" class="btn btn-outline btn-sm">另存範本</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-outline btn-sm" data-close-modal="fieldSettingsModal">取消</button>
+          <button type="button" id="applyFieldSettingsBtn" class="btn btn-primary btn-sm">套用設定</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 3：批次資訊 / 新建批次 ==================== -->
+  <div id="batchModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="batchModalTitle" class="modal-title">批次歸檔資訊</h3>
+        <button type="button" class="icon-btn" data-close-modal="batchModal" aria-label="關閉">✕</button>
+      </div>
+      <form id="batchMetaForm" class="modal-body">
+        <input type="hidden" id="batchModalMode" value="edit">
+        <div id="batchPresetRow" class="field-group hidden">
+          <label class="field-label" for="batchPresetSelect">套用量測範本</label>
+          <select id="batchPresetSelect" class="input-control"></select>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="metaProject">專案名稱（電腦自動建第一層資料夾）</label>
+          <input type="text" id="metaProject" class="input-control" placeholder="例：NMC21700_專案A" required>
+        </div>
+        <div class="setting-row-2">
+          <div class="field-group">
+            <label class="field-label" for="metaBatchNo">批號 / 工單</label>
+            <input type="text" id="metaBatchNo" class="input-control" placeholder="例：LOT-20261224-01" required>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="metaStage">測試階段</label>
+            <input type="text" id="metaStage" class="input-control" placeholder="例：老化前">
+          </div>
+        </div>
+        <div id="stageQuickChips" class="chip-list"></div>
+        <div class="setting-row-2">
+          <div class="field-group">
+            <label class="field-label" for="metaOperator">量測人員</label>
+            <input type="text" id="metaOperator" class="input-control" placeholder="例：王小明">
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="metaInstrument">量測儀器編號</label>
+            <input type="text" id="metaInstrument" class="input-control" placeholder="例：CAL-03 / BT3562">
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="metaNotes">批次說明（選填）</label>
+          <input type="text" id="metaNotes" class="input-control" placeholder="備註測試條件或環境說明">
+        </div>
+      </form>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" data-close-modal="batchModal">取消</button>
+        <button type="submit" form="batchMetaForm" id="batchModalSubmitBtn" class="btn btn-primary" style="flex:1;">儲存批次資訊</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 4：條碼 / QR 掃描器 ==================== -->
+  <div id="scannerModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 class="modal-title">掃描條碼 / QR Code</h3>
+        <button type="button" id="closeScannerBtn" class="icon-btn" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="scanner-stage">
+          <video id="scannerVideo" playsinline muted></video>
+          <div class="scanner-reticle"></div>
+        </div>
+        <div id="scannerStatus" class="scanner-status">正在初始化相機...</div>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="scannerManualInput" class="input-control" placeholder="或直接在此輸入 / 貼上條碼">
+          <button type="button" id="scannerManualApplyBtn" class="btn btn-primary" style="flex-shrink:0;">帶入</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 5：照片燈箱 ==================== -->
+  <div id="lightboxModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="lightboxTitle" class="modal-title truncate">照片預覽</h3>
+        <button type="button" class="icon-btn" data-close-modal="lightboxModal" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body" style="align-items:center;">
+        <img id="lightboxImg" class="lightbox-img" alt="量測現場照片">
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 6：確認 / 提示對話框 ==================== -->
+  <div id="confirmModal" class="modal-backdrop hidden">
+    <div class="modal-sheet is-sm">
+      <div class="modal-header">
+        <h3 id="confirmTitle" class="modal-title">確認操作</h3>
+      </div>
+      <div class="modal-body">
+        <p id="confirmMessage" style="margin:0;font-size:13.5px;color:var(--text-secondary);white-space:pre-line;line-height:1.55;"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="confirmCancelBtn" class="btn btn-outline" style="flex:1;">取消</button>
+        <button type="button" id="confirmOkBtn" class="btn btn-danger" style="flex:1;">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
